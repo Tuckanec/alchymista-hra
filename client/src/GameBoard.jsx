@@ -188,11 +188,22 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
         const fetchPlayers = async () => {
             try {
                 const activeRoom = roomCodeRef.current || roomCode;
-                const { data, error } = await supabase
+                let { data, error } = await supabase
                     .from('room_players')
-                    .select('*, uzivatele(prezdivka, avatar_url)')
+                    .select('*, uzivatele(prezdivka)')
                     .eq('room_code', activeRoom)
                     .order('joined_at', { ascending: true });
+
+                if (error) {
+                    console.warn('GameBoard fetchPlayers join selhal, zkouším čistý select:', error);
+                    const fallback = await supabase
+                        .from('room_players')
+                        .select('*')
+                        .eq('room_code', activeRoom)
+                        .order('joined_at', { ascending: true });
+                    data = fallback.data;
+                    error = fallback.error;
+                }
 
                 if (!isCancelled && !error && data) {
                     playersRef.current = data;
@@ -660,14 +671,20 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
                 );
 
                 // Načti aktuální schválené hráče a urči dalšího hráče na tahu
-                const { data: latestPlayers, error: playersErr } = await supabase
+                let { data: latestPlayers, error: playersErr } = await supabase
                     .from('room_players')
-                    .select('*, uzivatele(prezdivka, avatar_url)')
+                    .select('*, uzivatele(prezdivka)')
                     .eq('room_code', roomCode)
                     .order('joined_at', { ascending: true });
 
                 if (playersErr) {
-                    console.error('Chyba při načítání hráčů po líznutí:', playersErr);
+                    console.warn('Líznutí fetch latestPlayers join selhal, zkouším čistý select:', playersErr);
+                    const fallback = await supabase
+                        .from('room_players')
+                        .select('*')
+                        .eq('room_code', roomCode)
+                        .order('joined_at', { ascending: true });
+                    latestPlayers = fallback.data;
                 }
 
                 const playerList = latestPlayers || playersRef.current;

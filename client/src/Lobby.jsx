@@ -190,11 +190,23 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
         const fetchPlayers = async () => {
             try {
                 // Supabase implicitní join přes cizí klíč player_id -> uzivatele(id)
-                const { data, error } = await supabase
+                let { data, error } = await supabase
                     .from('room_players')
-                    .select('*, uzivatele(prezdivka, avatar_url)')
+                    .select('*, uzivatele(prezdivka)')
                     .eq('room_code', currentRoom)
                     .order('joined_at', { ascending: true });
+
+                // Pojistný fallback pro případ, kdy by selhal join s tabulkou uzivatele
+                if (error) {
+                    console.warn('Dotaz na hráče s joinem selhal, zkouším čistý select:', error);
+                    const fallback = await supabase
+                        .from('room_players')
+                        .select('*')
+                        .eq('room_code', currentRoom)
+                        .order('joined_at', { ascending: true });
+                    data = fallback.data;
+                    error = fallback.error;
+                }
 
                 if (error) {
                     console.error('Chyba při načítání hráčů:', error);
@@ -336,7 +348,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
             try {
                 const { data, error } = await supabase
                     .from('rooms')
-                    .select('status, game_status, room_name, current_turn_player_id')
+                    .select('status, game_status, room_name, current_turn_player_id, host_id')
                     .eq('room_code', currentRoom)
                     .maybeSingle();
 
@@ -350,6 +362,9 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
                     }
                     if (data.current_turn_player_id) {
                         setStartingPlayerId(String(data.current_turn_player_id));
+                    }
+                    if (Number(data.host_id) === Number(user?.id)) {
+                        setIsHost(true);
                     }
                 }
             } catch (err) {
@@ -521,7 +536,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
             // 2. Kontrola, zda hráč již v místnosti není
             const { data: existing, error: existingError } = await supabase
                 .from('room_players')
-                .select('*, uzivatele(prezdivka, avatar_url)')
+                .select('*')
                 .eq('room_code', code)
                 .eq('player_id', Number(user.id))
                 .maybeSingle();
