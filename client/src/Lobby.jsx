@@ -41,6 +41,12 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
 
     // Reference pro předcházení duplicitním notifikacím o schválení
     const prevStatusRef = useRef(null);
+    const currentRoomRef = useRef(currentRoom);
+    const fetchPlayersRef = useRef(null);
+
+    useEffect(() => {
+        currentRoomRef.current = currentRoom;
+    }, [currentRoom]);
 
     const notify = useCallback((msg, type = 'info') => {
         if (showToast) {
@@ -54,6 +60,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
     const approvedPlayers = players.filter((p) => p.status === 'approved');
     const pendingPlayers = players.filter((p) => p.status === 'pending');
     const hostPlayer = approvedPlayers.find((p) => p.is_host);
+    const isEffectiveHost = isHost || Boolean(user?.id && hostPlayer && Number(hostPlayer.player_id) === Number(user.id));
     const effectiveStartingPlayerId = startingPlayerId && approvedPlayers.some((p) => String(p.player_id) === String(startingPlayerId))
         ? String(startingPlayerId)
         : (hostPlayer ? String(hostPlayer.player_id) : (approvedPlayers[0] ? String(approvedPlayers[0].player_id) : ''));
@@ -150,8 +157,15 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
             .on(
                 'postgres_changes',
                 { event: '*', schema: 'public', table: 'room_players' },
-                () => {
+                (payload) => {
                     fetchRooms();
+                    // Pokud je admin nebo hráč v místnosti, refetchneme hráče i z globálního eventu
+                    if (currentRoomRef.current) {
+                        const targetRoom = payload.new?.room_code || payload.old?.room_code;
+                        if (!targetRoom || targetRoom === currentRoomRef.current) {
+                            fetchPlayersRef.current?.();
+                        }
+                    }
                 }
             )
             .subscribe();
@@ -220,26 +234,92 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
             }
         };
 
+        fetchPlayersRef.current = fetchPlayers;
         fetchPlayers();
 
+        // Jedinečný název kanálu zabraňuje kolizím při rychlém znovupřipojení
+        const channelName = `room_players_${currentRoom}_${Date.now()}`;
         const roomChannel = supabase
-            .channel(`room_${currentRoom}`)
+            .channel(channelName)
+            .on(
+                'postgres_changes',
+                {
+                    event: 'INSERT',
+                    schema: 'public',
+                    table: 'room_players',
+                    filter: `room_code=eq.${currentRoom}`
+                },
+                (payload) => {
+                    console.log('[Realtime] Nový hráč / žádost:', payload);
+                    fetchPlayers();
+                }
+            )
+            .on(
+                'postgres_changes',
+                {
+                    event: 'UPDATE',
+                    schema: 'public',
+                    table: 'room_players',
+                    filter: `room_code=eq.${currentRoom}`
+                },
+                (payload) => {
+                    console.log('[Realtime] Změna stavu hráče:', payload);
+                    fetchPlayers();
+                }
+            )
+            .on(
+                'postgres_changes',
+                {
+                    event: 'DELETE',
+                    schema: 'public',
+                    table: 'room_players',
+                    filter: `room_code=eq.${currentRoom}`
+                },
+                (payload) => {
+                    console.log('[Realtime] Hráč odebrán:', payload);
+                    fetchPlayers();
+                }
+            )
+            // Pojistný odběr bez filtru pro případ, kdy DB filtr zlobí na serverové straně
             .on(
                 'postgres_changes',
                 {
                     event: '*',
                     schema: 'public',
-                    table: 'room_players',
-                    filter: `room_code=eq.${currentRoom}`
+                    table: 'room_players'
                 },
-                () => {
-                    fetchPlayers();
+                (payload) => {
+                    const changedRoom = payload.new?.room_code || payload.old?.room_code;
+                    if (!changedRoom || changedRoom === currentRoom) {
+                        fetchPlayers();
+                    }
                 }
             )
-            .subscribe();
+            .subscribe((status, error) => {
+                if (status === 'SUBSCRIBED') {
+                    console.log(`[Realtime] Aktivní odběr hráčů pro místnost ${currentRoom}`);
+                } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                    console.warn(`[Realtime] Problém s připojením kanálu (${status}):`, error);
+                    fetchPlayers();
+                }
+            });
+
+        // Pravidelný polling fallback (každé 2.5 s) zaručuje okamžité zobrazení žádostí i při výpadku WebSockets
+        const pollInterval = setInterval(() => {
+            fetchPlayers();
+        }, 2500);
+
+        // Okamžitý refetch při návratu do okna prohlížeče
+        const handleWindowFocus = () => {
+            fetchPlayers();
+        };
+        window.addEventListener('focus', handleWindowFocus);
 
         return () => {
             isCancelled = true;
+            fetchPlayersRef.current = null;
+            clearInterval(pollInterval);
+            window.removeEventListener('focus', handleWindowFocus);
             supabase.removeChannel(roomChannel);
         };
     }, [currentRoom, user?.id, notify]);
@@ -593,7 +673,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
     // 5c. VÝBĚR ZAČÍNAJÍCÍHO HRÁČE (VLAJEČKA / NÁHODNÁ KOSTKA)
     // =========================================================
     const handleSetStartingPlayer = async (playerId, playerName) => {
-        if (!isHost) return;
+        if (!isEffectiveHost) return;
         setStartingPlayerId(String(playerId));
         notify(`Začínající hráč určen: ${playerName}`, 'info');
         if (currentRoom) {
@@ -609,7 +689,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
     };
 
     const handleSelectRandomPlayer = () => {
-        if (!isHost || isRollingStartingPlayer || approvedPlayers.length === 0) return;
+        if (!isEffectiveHost || isRollingStartingPlayer || approvedPlayers.length === 0) return;
 
         // Vyčistit předchozí časovače
         rollTimeoutsRef.current.forEach(clearTimeout);
@@ -658,7 +738,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
     // 5d. ZAHÁJENÍ HRY (HOST ACTION)
     // =========================================================
     const handleStartGame = async () => {
-        if (!isHost || !currentRoom) return;
+        if (!isEffectiveHost || !currentRoom) return;
 
         // Tlačítko a spuštění je platné, pokud je v místnosti alespoň jeden další approved hráč
         const otherApprovedPlayers = approvedPlayers.filter(
@@ -743,7 +823,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
 
             const remaining = otherPlayers || [];
 
-            if (isHost) {
+            if (isEffectiveHost) {
                 if (remaining.length > 0) {
                     // Najdeme nejstaršího 'approved' hráče (pokud žádný approved není, vezmeme nejstaršího)
                     const nextHost = remaining.find((p) => p.status === 'approved') || remaining[0];
@@ -845,7 +925,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
                 roomCode={currentRoom}
                 roomName={currentRoomName}
                 user={user}
-                isHost={isHost}
+                isHost={isEffectiveHost}
                 players={approvedPlayers}
                 onLeaveRoom={handleLeaveRoom}
                 onResetToLobby={() => setRoomStatus('waiting')}
@@ -1047,7 +1127,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
                                     </div>
 
                                     {/* Kompaktní žádosti o přístup pro správce */}
-                                    {isHost && pendingPlayers.length > 0 && (
+                                    {isEffectiveHost && pendingPlayers.length > 0 && (
                                         <div className="pending-compact-container">
                                             {pendingPlayers.map((p) => {
                                                 const playerName = p.uzivatele?.prezdivka || 'Učedník';
@@ -1093,7 +1173,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
                                     <div className="room-players-box">
                                         <div className="room-players-header">
                                             <h3>Hráči v párty ({approvedPlayers.length}/5)</h3>
-                                            {isHost && (
+                                            {isEffectiveHost && (
                                                 <button
                                                     type="button"
                                                     onClick={handleSelectRandomPlayer}
@@ -1138,7 +1218,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
                                                 const isStarting = String(p.player_id) === effectiveStartingPlayerId;
 
                                                 return (
-                                                    <li key={p.id || p.player_id} className={`player-item ${isStarting && isHost ? 'is-starting' : ''}`}>
+                                                    <li key={p.id || p.player_id} className={`player-item ${isStarting && isEffectiveHost ? 'is-starting' : ''}`}>
                                                         <span className="player-item-name">
                                                             <Avatar
                                                                 avatarUrl={p.uzivatele?.avatar_url}
@@ -1152,7 +1232,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
                                                         </span>
                                                         <div className="player-item-meta">
                                                             {p.is_guest && <span className="badge-guest">Host</span>}
-                                                            {isHost && !isMe && (
+                                                            {isEffectiveHost && !isMe && (
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => handleKickPlayer(p)}
@@ -1164,7 +1244,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
                                                                     ✕
                                                                 </button>
                                                             )}
-                                                            {isHost ? (
+                                                            {isEffectiveHost ? (
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => {
@@ -1197,7 +1277,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
                                     </div>
 
                                     <div className="room-actions">
-                                        {isHost && approvedPlayers.filter((p) => Number(p.player_id) !== Number(user.id)).length >= 1 && (
+                                        {isEffectiveHost && approvedPlayers.filter((p) => Number(p.player_id) !== Number(user.id)).length >= 1 && (
                                             <button
                                                 type="button"
                                                 onClick={handleStartGame}
