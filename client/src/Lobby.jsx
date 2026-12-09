@@ -560,7 +560,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
                 return;
             }
 
-            // 3. Kontrola limitu 5 schválených hráčů v místnosti
+            // 3. Kontrola limitu 4 schválených hráčů v místnosti
             const { count: approvedCount, error: countError } = await supabase
                 .from('room_players')
                 .select('*', { count: 'exact', head: true })
@@ -569,8 +569,8 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
 
             if (countError) {
                 console.error('Chyba při zjišťování kapacity:', countError);
-            } else if (approvedCount !== null && approvedCount >= 5) {
-                notify('Tato párty je již plná (max. 5 hráčů).', 'error');
+            } else if (approvedCount !== null && approvedCount >= 4) {
+                notify('Tato párty je již plná (max. 4 hráči).', 'error');
                 return;
             }
 
@@ -624,8 +624,8 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
     // 5. SCHVALOVÁNÍ A ODMÍTÁNÍ ŽÁDOSTÍ (HOST ACTIONS)
     // =========================================================
     const handleApprovePlayer = async (targetPlayer) => {
-        if (approvedPlayers.length >= 5) {
-            notify('Tato párty je již plná (max. 5 hráčů).', 'error');
+        if (approvedPlayers.length >= 4) {
+            notify('Tato párty je již plná (max. 4 hráči).', 'error');
             return;
         }
         const playerName = targetPlayer.uzivatele?.prezdivka || 'Hráč';
@@ -1146,7 +1146,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
                                         <div className="pending-compact-container">
                                             {pendingPlayers.map((p) => {
                                                 const playerName = p.uzivatele?.prezdivka || 'Učedník';
-                                                const isFull = approvedPlayers.length >= 5;
+                                                const isFull = approvedPlayers.length >= 4;
                                                 return (
                                                     <div key={p.id} className="pending-compact-strip">
                                                         <span className="pending-compact-text">
@@ -1162,7 +1162,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
                                                                 type="button"
                                                                 onClick={() => handleApprovePlayer(p)}
                                                                 className="btn-compact-action btn-compact-approve"
-                                                                title={isFull ? 'Tato párty je již plná (max. 5 hráčů).' : `Schválit hráče ${playerName}`}
+                                                                title={isFull ? 'Tato párty je již plná (max. 4 hráči).' : `Schválit hráče ${playerName}`}
                                                                 aria-label={`Schválit hráče ${playerName}`}
                                                                 disabled={isFull}
                                                             >
@@ -1187,7 +1187,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
                                     {/* Hráči v párty */}
                                     <div className="room-players-box">
                                         <div className="room-players-header">
-                                            <h3>Hráči v párty ({approvedPlayers.length}/5)</h3>
+                                            <h3>Hráči v párty ({approvedPlayers.length}/4)</h3>
                                             {isEffectiveHost && (
                                                 <button
                                                     type="button"
@@ -1386,6 +1386,7 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
                                                     const approvedCount = Array.isArray(room.room_players)
                                                         ? room.room_players.filter((p) => p.status === 'approved').length
                                                         : 0;
+                                                    const isRoomFull = approvedCount >= 4;
                                                     return (
                                                         <li key={room.id || room.room_code} className="active-room-item">
                                                             <div className="active-room-info">
@@ -1394,13 +1395,18 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
                                                                     <div className="active-room-name">{room.room_name}</div>
                                                                 )}
                                                                 <div className="active-room-players-count">
-                                                                    Hráči: <strong>{approvedCount}/5</strong>
+                                                                    Hráči: <strong>{approvedCount}/4</strong>
+                                                                    {isRoomFull && <span className="badge-room-full">Plno</span>}
                                                                 </div>
                                                             </div>
                                                             <button
                                                                 type="button"
-                                                                disabled={loading}
+                                                                disabled={loading || isRoomFull}
                                                                 onClick={() => {
+                                                                    if (isRoomFull) {
+                                                                        notify('Tato párty je již plná (max. 4 hráči).', 'error');
+                                                                        return;
+                                                                    }
                                                                     if (!user) {
                                                                         notify('Pro vstup do párty se musíš přihlásit.', 'info');
                                                                         setShowAuthModal(true);
@@ -1408,9 +1414,9 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
                                                                     }
                                                                     joinLaboratoryByCode(room.room_code);
                                                                 }}
-                                                                className="btn-room-enter"
+                                                                className={`btn-room-enter ${isRoomFull ? 'is-full' : ''}`}
                                                             >
-                                                                Požádat o vstup
+                                                                {isRoomFull ? 'Místnost je plná' : 'Požádat o vstup'}
                                                             </button>
                                                         </li>
                                                     );

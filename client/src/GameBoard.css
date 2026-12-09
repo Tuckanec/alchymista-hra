@@ -1,8 +1,8 @@
 /* Herní deska - čistý minimalistický dark-mode layout */
 .gameboard-container {
     width: 100vw;
-    height: 100vh;
-    max-height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
     background: #0f1016;
     color: #f3f4f6;
     display: flex;
@@ -130,34 +130,174 @@
     flex-direction: column;
     flex: 1;
     width: 100%;
-    height: calc(100vh - 52px);
+    height: calc(100dvh - 52px);
+    min-height: 0;
     overflow: hidden;
 }
 
-/* Hlavní herní stůl */
+/* Hlavní herní stůl (UNO mřížka pro až 4 hráče v jednom viewportu) */
 .gameboard-table {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: 20px 24px;
+    display: grid;
+    grid-template-columns: minmax(110px, 1fr) auto minmax(110px, 1fr);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+        "top top top"
+        "left center right"
+        "bottom bottom bottom";
+    align-items: center;
+    justify-items: center;
+    padding: 14px 20px;
     background: radial-gradient(circle at center, #151726 0%, #0c0d13 100%);
-    overflow-y: auto;
+    overflow: hidden;
     position: relative;
-    gap: 16px;
+    gap: 10px;
     flex: 1;
+    min-height: 0;
     box-sizing: border-box;
     width: 100%;
 }
 
-/* 1. Horní zóna: Soupeři */
-.opponents-zone {
+.gameboard-table.players-count-1,
+.gameboard-table.players-count-2 {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+/* Zóny stolu */
+.table-zone-top {
+    grid-area: top;
     display: flex;
     justify-content: center;
-    gap: 14px;
-    min-height: 80px;
-    align-items: center;
-    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 16px;
     width: 100%;
+    min-height: 0;
+    z-index: 10;
+}
+
+.table-zone-left {
+    grid-area: left;
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    z-index: 10;
+}
+
+.table-zone-right {
+    grid-area: right;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    z-index: 10;
+}
+
+/* Pozice jednoho protihráče (karty + štítek jména) */
+.opponent-seat {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    max-width: 100%;
+}
+
+.opponent-seat.seat-top {
+    flex-direction: column;
+    gap: 6px;
+}
+
+.opponent-seat.seat-left {
+    flex-direction: row;
+    justify-content: flex-start;
+}
+
+.opponent-seat.seat-right {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+}
+
+/* Vějíř / řada karet protihráče rubem nahoru */
+.opponent-cards-fan {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: opacity 0.2s ease;
+}
+
+.opponent-cards-fan.is-dead {
+    opacity: 0.45;
+}
+
+/* Horní hráč: horizontální řada karet rubem nahoru */
+.opponent-cards-fan.is-top {
+    --card-w: 40px;
+    --card-h: 58px;
+    --stack-max: 240px;
+    flex-direction: row;
+}
+
+/* Boční hráči (vlevo / vpravo): karty otočené o 90° a skládané vertikálně */
+.opponent-cards-fan.is-left,
+.opponent-cards-fan.is-right {
+    --card-w: 56px;
+    --card-h: 38px;
+    --stack-max: 210px;
+    flex-direction: column;
+}
+
+.opponent-mini-card {
+    width: var(--card-w);
+    height: var(--card-h);
+    border-radius: 6px;
+    background: linear-gradient(135deg, #1f2233 0%, #151724 100%);
+    border: 1px solid #3b405b;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+    padding: 3px;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    position: relative;
+    transition: margin 0.25s ease, transform 0.2s ease;
+}
+
+/* Plynulé překrývání karet podle počtu (horizontální horní hráč) */
+.opponent-cards-fan.is-top .opponent-mini-card:not(:first-child) {
+    margin-left: calc(min(24px, (var(--stack-max) - var(--card-w)) / var(--card-steps)) - var(--card-w));
+}
+
+/* Plynulé překrývání karet podle počtu (vertikální boční hráči) */
+.opponent-cards-fan.is-left .opponent-mini-card:not(:first-child),
+.opponent-cards-fan.is-right .opponent-mini-card:not(:first-child) {
+    margin-top: calc(min(20px, (var(--stack-max) - var(--card-h)) / var(--card-steps)) - var(--card-h));
+}
+
+.opponent-mini-card-inner {
+    width: 100%;
+    height: 100%;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: linear-gradient(145deg, #1b1e2e 0%, #11131e 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.opponent-mini-sigil {
+    font-size: 11px;
+    opacity: 0.65;
+    line-height: 1;
+}
+
+.opponent-mini-card.is-left .opponent-mini-sigil {
+    transform: rotate(90deg);
+}
+
+.opponent-mini-card.is-right .opponent-mini-sigil {
+    transform: rotate(-90deg);
 }
 
 .no-opponents-hint {
@@ -170,12 +310,14 @@
     background: #161722;
     border: 1px solid #252838;
     border-radius: 10px;
-    padding: 10px 14px;
-    min-width: 160px;
+    padding: 8px 12px;
+    min-width: 132px;
+    max-width: 190px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
     transition: all 0.2s ease;
+    box-sizing: border-box;
 }
 
 .opponent-card.is-turn {
@@ -275,11 +417,12 @@
 
 /* 2. Středová zóna: Balíček karet */
 .roulette-center-zone {
+    grid-area: center;
     display: flex;
     justify-content: center;
     align-items: center;
-    margin: auto 0;
-    padding: 10px 0;
+    margin: 0;
+    padding: 6px 0;
     width: 100%;
     position: relative;
     z-index: 30;
@@ -544,13 +687,14 @@
 
 /* 3. Spodní zóna: Ruka a profil lokálního hráče */
 .my-zone {
+    grid-area: bottom;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-end;
     width: 100%;
-    gap: 10px;
-    z-index: 2;
+    gap: 8px;
+    z-index: 20;
 }
 
 /* Ruka hráče */
@@ -860,29 +1004,104 @@
 }
 
 /* Responzivní doladění */
-@media (max-width: 600px) {
+@media (max-width: 768px) {
     .gameboard-table {
-        padding: 12px 14px;
-        gap: 12px;
+        grid-template-columns: minmax(78px, 1fr) auto minmax(78px, 1fr);
+        padding: 8px 10px;
+        gap: 6px;
+    }
+
+    .gameboard-table.players-count-1,
+    .gameboard-table.players-count-2 {
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    }
+
+    .opponent-seat.seat-left,
+    .opponent-seat.seat-right {
+        flex-direction: column-reverse;
+        gap: 6px;
+    }
+
+    .opponent-card {
+        min-width: 0;
+        width: 100%;
+        max-width: 120px;
+        padding: 6px 8px;
+        gap: 3px;
+    }
+
+    .opponent-seat.seat-top .opponent-card {
+        width: auto;
+        max-width: 180px;
+    }
+
+    .opponent-name {
+        font-size: 11px;
+        max-width: 72px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .opponent-hand-count {
+        font-size: 10px;
+        padding: 1px 5px;
+    }
+
+    .opponent-cards-fan.is-top {
+        --card-w: 28px;
+        --card-h: 42px;
+        --stack-max: 160px;
+    }
+
+    .opponent-cards-fan.is-top .opponent-mini-card:not(:first-child) {
+        margin-left: calc(min(18px, (var(--stack-max) - var(--card-w)) / var(--card-steps)) - var(--card-w));
+    }
+
+    .opponent-cards-fan.is-left,
+    .opponent-cards-fan.is-right {
+        --card-w: 40px;
+        --card-h: 28px;
+        --stack-max: 145px;
+    }
+
+    .opponent-cards-fan.is-left .opponent-mini-card:not(:first-child),
+    .opponent-cards-fan.is-right .opponent-mini-card:not(:first-child) {
+        margin-top: calc(min(14px, (var(--stack-max) - var(--card-h)) / var(--card-steps)) - var(--card-h));
+    }
+
+    .opponent-mini-sigil {
+        font-size: 9px;
     }
 
     .roulette-frame {
-        padding: 18px 14px;
+        padding: 0;
+        gap: 8px;
     }
 
     .roulette-deck-display {
-        width: 130px;
-        height: 185px;
+        width: 110px;
+        height: 156px;
+        margin: 2px 0;
     }
 
     .card-killer-skull {
-        font-size: 56px;
+        font-size: 48px;
+    }
+
+    .my-hand-cards {
+        padding: 36px 12px 4px 12px;
+        margin-top: -28px;
     }
 
     .my-hand-card {
-        width: 50px;
-        height: 72px;
+        width: 48px;
+        height: 70px;
         margin: 0 -5px;
+    }
+
+    .my-card {
+        padding: 10px 14px;
     }
 
     @keyframes flyToHand {

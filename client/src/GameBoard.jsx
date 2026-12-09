@@ -504,15 +504,37 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
     }, [roomCode, user?.id]);
 
     // =========================================================
-    // ODVOZENÉ STAVY PRO UI
+    // ODVOZENÉ STAVY PRO UI A RELATIVNÍ ROZMÍSTĚNÍ U STOLU (UNO STYL)
     // =========================================================
-    const myPlayer = players.find((p) => Number(p.player_id) === Number(user.id));
+    const approvedPlayers = players.filter((p) => p.status === 'approved' || !p.status);
+    const myPlayer = approvedPlayers.find((p) => Number(p.player_id) === Number(user.id))
+        || players.find((p) => Number(p.player_id) === Number(user.id));
     const myHand = Array.isArray(myPlayer?.hand) ? myPlayer.hand : [];
     const isMeDead = Boolean(myPlayer?.is_dead);
     const isMyTurn = currentTurnPlayerId !== null && Number(currentTurnPlayerId) === Number(user.id);
-    const opponents = players.filter((p) => Number(p.player_id) !== Number(user.id));
-    const approvedPlayers = players.filter((p) => p.status === 'approved');
     const alivePlayers = approvedPlayers.filter((p) => !p.is_dead);
+
+    // Přeskládání hráčů relativně vůči lokálnímu hráči (lokální hráč je vždy dole, ostatní po směru hodinových ručiček)
+    const myIndex = approvedPlayers.findIndex((p) => Number(p.player_id) === Number(user.id));
+    const opponents = myIndex >= 0
+        ? [...approvedPlayers.slice(myIndex + 1), ...approvedPlayers.slice(0, myIndex)]
+        : approvedPlayers.filter((p) => Number(p.player_id) !== Number(user.id));
+
+    // Rozmístění soupeřů kolem stolu (2 hráči: nahoře | 3 hráči: vlevo, vpravo | 4 hráči: vlevo, nahoře, vpravo)
+    let leftOpponent = null;
+    let topOpponents = [];
+    let rightOpponent = null;
+
+    if (opponents.length === 1) {
+        topOpponents = [opponents[0]];
+    } else if (opponents.length === 2) {
+        leftOpponent = opponents[0];
+        rightOpponent = opponents[1];
+    } else if (opponents.length >= 3) {
+        leftOpponent = opponents[0];
+        topOpponents = opponents.slice(1, opponents.length - 1);
+        rightOpponent = opponents[opponents.length - 1];
+    }
 
     // Kdo je zrovna na tahu podle jména
     const currentTurnPlayer = players.find((p) => Number(p.player_id) === Number(currentTurnPlayerId));
@@ -779,6 +801,82 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
         }
     };
 
+    // Vykreslení jednoho protihráče na příslušném okraji stolu (left | top | right)
+    const renderOpponentSeat = (opp, position) => {
+        if (!opp) return null;
+        const oppName = opp.uzivatele?.prezdivka || 'Soupeř';
+        const isOppTurn = Number(opp.player_id) === Number(currentTurnPlayerId);
+        const isOppDead = Boolean(opp.is_dead);
+        const isDisconnected = disconnectedPlayers[opp.player_id] !== undefined;
+        const remainingSeconds = disconnectedPlayers[opp.player_id];
+        const oppHandCount = Array.isArray(opp.hand) ? opp.hand.length : 0;
+
+        return (
+            <div
+                key={opp.id || opp.player_id}
+                className={`opponent-seat seat-${position}`}
+                aria-label={`Soupeř ${oppName}`}
+            >
+                {/* Vějíř / řada karet protihráče otočených rubem nahoru */}
+                <div
+                    className={`opponent-cards-fan is-${position} ${isOppDead ? 'is-dead' : ''}`}
+                    style={{
+                        '--card-count': oppHandCount,
+                        '--card-steps': Math.max(1, oppHandCount - 1)
+                    }}
+                    title={`${oppName}: ${oppHandCount} ${oppHandCount === 1 ? 'karta' : (oppHandCount >= 2 && oppHandCount <= 4 ? 'karty' : 'karet')} v ruce`}
+                >
+                    {Array.from({ length: oppHandCount }).map((_, cardIdx) => (
+                        <div
+                            key={cardIdx}
+                            className={`opponent-mini-card is-${position}`}
+                            style={{ zIndex: cardIdx + 1 }}
+                        >
+                            <div className="opponent-mini-card-inner">
+                                <span className="opponent-mini-sigil">✨</span>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+
+                {/* Profilový štítek protihráče */}
+                <div
+                    className={`opponent-card ${isOppTurn && !isOppDead ? 'is-turn' : ''} ${isOppDead ? 'is-dead' : ''} ${isDisconnected ? 'is-disconnected' : ''}`}
+                >
+                    <div className="opponent-header">
+                        <div className="opponent-name-group">
+                            {isOppTurn && !isOppDead && (
+                                <span className="turn-dot-pulse" title="Na tahu"></span>
+                            )}
+                            <Avatar
+                                avatarUrl={opp.uzivatele?.avatar_url}
+                                name={oppName}
+                                size={24}
+                                className="opponent-avatar"
+                            />
+                            <span className={`opponent-name ${isOppDead ? 'text-dead' : ''}`}>
+                                {opp.is_host ? '👑 ' : ''}
+                                {oppName}
+                            </span>
+                        </div>
+
+                        {isOppDead ? (
+                            <span className="opponent-dead-badge">💀 MRTEV</span>
+                        ) : isDisconnected ? (
+                            <span className="disconnect-countdown">
+                                Odpojen ({remainingSeconds}s)
+                            </span>
+                        ) : null}
+                    </div>
+
+                    <div className="opponent-meta">
+                        <span className="opponent-hand-count">🂠 {oppHandCount} v ruce</span>
+                    </div>
+                </div>
+            </div>
+        );
+    };
+
     return (
         <div className="gameboard-container">
             {/* Horní lišta herní desky: vlevo hráč, vpravo čisté tlačítko Opustit hru */}
@@ -814,66 +912,26 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
                 </button>
             </header>
 
-            {/* Hlavní rozvržení: Herní stůl přes celou šířku obrazovky */}
+            {/* Hlavní rozvržení: Herní stůl přes celou šířku obrazovky (UNO styl) */}
             <div className="gameboard-layout">
-                <main className="gameboard-table">
-                    {/* 1. Horní zóna: Soupeři */}
-                    <section className="opponents-zone" aria-label="Soupeři u stolu">
+                <main className={`gameboard-table players-count-${Math.min(4, opponents.length + 1)}`}>
+                    {/* 1. Horní zóna: Horní soupeř (u 2 nebo 4 hráčů) */}
+                    <section className="table-zone-top" aria-label="Horní soupeř u stolu">
                         {opponents.length === 0 ? (
                             <div className="no-opponents-hint">
                                 Žádní další alchymisté u stolu.
                             </div>
                         ) : (
-                            opponents.map((opp) => {
-                                const oppName = opp.uzivatele?.prezdivka || 'Soupeř';
-                                const isOppTurn = Number(opp.player_id) === Number(currentTurnPlayerId);
-                                const isOppDead = Boolean(opp.is_dead);
-                                const isDisconnected = disconnectedPlayers[opp.player_id] !== undefined;
-                                const remainingSeconds = disconnectedPlayers[opp.player_id];
-
-                                return (
-                                    <div
-                                        key={opp.id || opp.player_id}
-                                        className={`opponent-card ${isOppTurn && !isOppDead ? 'is-turn' : ''} ${isOppDead ? 'is-dead' : ''} ${isDisconnected ? 'is-disconnected' : ''}`}
-                                    >
-                                        <div className="opponent-header">
-                                            <div className="opponent-name-group">
-                                                {isOppTurn && !isOppDead && (
-                                                    <span className="turn-dot-pulse" title="Na tahu"></span>
-                                                )}
-                                                <Avatar
-                                                    avatarUrl={opp.uzivatele?.avatar_url}
-                                                    name={oppName}
-                                                    size={26}
-                                                    className="opponent-avatar"
-                                                />
-                                                <span className={`opponent-name ${isOppDead ? 'text-dead' : ''}`}>
-                                                    {opp.is_host ? '👑 ' : ''}
-                                                    {oppName}
-                                                </span>
-                                            </div>
-
-                                            {isOppDead ? (
-                                                <span className="opponent-dead-badge">💀 MRTEV</span>
-                                            ) : isOppTurn && !isDisconnected ? (
-                                                <span className="opponent-turn-indicator">Na tahu</span>
-                                            ) : isDisconnected ? (
-                                                <span className="disconnect-countdown">
-                                                    Odpojen ({remainingSeconds}s)
-                                                </span>
-                                            ) : null}
-                                        </div>
-
-                                        <div className="opponent-meta">
-                                            <span className="opponent-hand-count">🂠 {opp.hand?.length || 0} v ruce</span>
-                                        </div>
-                                    </div>
-                                );
-                            })
+                            topOpponents.map((opp) => renderOpponentSeat(opp, 'top'))
                         )}
                     </section>
 
-                    {/* 2. Středová zóna: Balíček s 3D flip animací líznuté karty */}
+                    {/* 2. Levá zóna: Levý soupeř (u 3 nebo 4 hráčů) */}
+                    <section className="table-zone-left" aria-label="Levý soupeř u stolu">
+                        {renderOpponentSeat(leftOpponent, 'left')}
+                    </section>
+
+                    {/* 3. Středová zóna: Balíček s 3D flip animací líznuté karty */}
                     <section className="roulette-center-zone" aria-label="Balíček karet">
                         <div className="roulette-frame">
                             <div className="roulette-header">
@@ -937,7 +995,12 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
                         </div>
                     </section>
 
-                    {/* 3. Spodní zóna: Moje ruka a profil hráče */}
+                    {/* 4. Pravá zóna: Pravý soupeř (u 3 nebo 4 hráčů) */}
+                    <section className="table-zone-right" aria-label="Pravý soupeř u stolu">
+                        {renderOpponentSeat(rightOpponent, 'right')}
+                    </section>
+
+                    {/* 5. Spodní zóna: Moje ruka a profil hráče */}
                     <section className="my-zone" aria-label="Moje ruka a profil">
                         {/* Ruka hráče */}
                         <div className="my-hand-container">
