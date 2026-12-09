@@ -13,180 +13,28 @@
     user-select: none;
 }
 
-/* Mobilní upozornění na orientaci na šířku (zobrazí se pouze na úzkých obrazovkách v portrait režimu) */
-.mobile-portrait-hint {
-    display: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 6px 12px;
-    background: #141a22;
-    border-bottom: 1px solid rgba(16, 185, 129, 0.3);
-    font-size: 11px;
-    color: #d1d5db;
-    z-index: 40;
-    flex-shrink: 0;
-}
-
-.portrait-hint-text {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.portrait-hint-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-}
-
-.btn-portrait-fullscreen {
-    background: rgba(16, 185, 129, 0.16);
-    border: 1px solid rgba(16, 185, 129, 0.45);
-    color: #34d399;
-    font-size: 11px;
-    font-weight: 600;
-    padding: 3px 9px;
-    border-radius: 6px;
-    cursor: pointer;
-}
-
-.btn-portrait-dismiss {
-    background: transparent;
-    border: none;
-    color: #9ca3af;
-    font-size: 13px;
-    cursor: pointer;
-    padding: 2px 6px;
-}
-
-/* Horní lišta herní desky */
-.gameboard-topbar {
-    height: 48px;
-    flex-shrink: 0;
-    background: #14151e;
-    border-bottom: 1px solid #242635;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 0 16px;
-    font-size: 13px;
-    z-index: 20;
-    box-sizing: border-box;
-    gap: 10px;
-}
-
-.badge-host-crown {
-    font-size: 13px;
-    line-height: 1;
-}
-
-.topbar-user-badge {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-}
-
-.topbar-player-name {
-    color: #f3f4f6;
-    font-weight: 600;
-    font-size: 13px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 140px;
-}
-
-.topbar-turn-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 11px;
-    color: #10b981;
-    background: rgba(16, 185, 129, 0.15);
-    border: 1px solid rgba(16, 185, 129, 0.35);
-    padding: 3px 10px;
-    border-radius: 12px;
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-.topbar-waiting-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 11px;
-    color: #9ca3af;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid #2a2d3e;
-    padding: 3px 10px;
-    border-radius: 12px;
-    white-space: nowrap;
-}
-
-.topbar-waiting-badge strong {
-    color: #e5e7eb;
-    font-weight: 600;
-}
-
-.topbar-dead-badge {
-    font-size: 11px;
-    font-weight: 700;
-    color: #ef4444;
-    background: rgba(239, 68, 68, 0.15);
-    border: 1px solid rgba(239, 68, 68, 0.4);
-    padding: 3px 10px;
-    border-radius: 12px;
-    white-space: nowrap;
-}
-
-.topbar-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-}
-
-.btn-topbar-fullscreen {
-    background: transparent;
-    border: 1px solid #2b2e3f;
-    color: #9ca3af;
-    font-size: 14px;
-    width: 30px;
-    height: 30px;
-    border-radius: 6px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.15s ease;
-}
-
-.btn-topbar-fullscreen:hover {
-    border-color: #10b981;
-    color: #10b981;
-    background: rgba(16, 185, 129, 0.1);
-}
-
-.btn-topbar-leave {
-    background: transparent;
-    border: 1px solid #323548;
-    color: #9ca3af;
+/* Plovoucí červené tlačítko Opustit hru v pravém horním rohu */
+.btn-floating-leave {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    z-index: 50;
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.5);
+    color: #f87171;
     font-size: 12px;
-    font-weight: 500;
-    padding: 5px 12px;
-    border-radius: 6px;
+    font-weight: 600;
+    padding: 7px 14px;
+    border-radius: 8px;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     white-space: nowrap;
 }
 
-.btn-topbar-leave:hover {
-    background: rgba(239, 68, 68, 0.12);
-    border-color: rgba(239, 68, 68, 0.45);
-    color: #ef4444;
+.btn-floating-leave:hover {
+    background: rgba(239, 68, 68, 0.25);
+    border-color: #ef4444;
+    color: #ffffff;
 }
 
 /* Zelená pulzující tečka pro hráče na tahu */
@@ -409,94 +257,75 @@
     transform: rotate(-90deg);
 }
 
-/* Profilový štítek soupeře */
-.opponent-card {
-    background: #161722;
-    border: 1px solid #252838;
-    border-radius: 10px;
-    padding: 7px 11px;
-    min-width: 132px;
-    max-width: 195px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    transition: all 0.2s ease;
-    box-sizing: border-box;
+/* Kompaktní řádek soupeře bez obdélníkového rámečku: Avatar + Jméno + Kleště */
+.opponent-info-row {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 2px 4px;
+    background: transparent;
+    border: none;
+    max-width: 100%;
+    transition: opacity 0.2s ease;
 }
 
-.opponent-card.is-turn {
+.opponent-info-row.is-dead {
+    opacity: 0.65;
+}
+
+.opponent-avatar {
+    border: 1.5px solid #2d344a;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.opponent-info-row.is-turn .opponent-avatar {
     border-color: #10b981;
-    background: #141f1c;
-    box-shadow: 0 0 16px rgba(16, 185, 129, 0.25);
-}
-
-.opponent-card.is-dead {
-    border-color: rgba(239, 68, 68, 0.5);
-    background: #1c1114;
-    opacity: 0.75;
-}
-
-.opponent-card.is-disconnected {
-    border-color: rgba(239, 68, 68, 0.6);
-    background: #1c1418;
-}
-
-.opponent-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 6px;
-}
-
-.opponent-name-group {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.85);
 }
 
 .opponent-name {
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     color: #e5e7eb;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    max-width: 120px;
+    transition: color 0.2s ease, text-shadow 0.2s ease;
 }
 
-.opponent-dead-badge {
-    font-size: 9px;
-    font-weight: 700;
-    color: #ef4444;
-    background: rgba(239, 68, 68, 0.18);
-    border: 1px solid rgba(239, 68, 68, 0.4);
-    padding: 1px 5px;
-    border-radius: 4px;
-    letter-spacing: 0.4px;
-    flex-shrink: 0;
+.opponent-info-row.is-turn .opponent-name {
+    color: #34d399;
+    text-shadow: 0 0 10px rgba(16, 185, 129, 0.75);
 }
 
-.opponent-meta {
-    display: flex;
-    justify-content: flex-start;
-    align-items: center;
-    font-size: 11px;
-    color: #9ca3af;
-    gap: 6px;
-    flex-wrap: wrap;
-}
-
-.opponent-hand-count {
-    font-size: 11px;
-    font-weight: 600;
-    color: #10b981;
-    background: rgba(16, 185, 129, 0.1);
-    border: 1px solid rgba(16, 185, 129, 0.25);
-    padding: 2px 6px;
-    border-radius: 6px;
+.tongs-inline {
     display: inline-flex;
     align-items: center;
     gap: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #9ca3af;
+    flex-shrink: 0;
+}
+
+.tongs-inline.is-full {
+    color: #34d399;
+}
+
+.tongs-inline.is-mid {
+    color: #fbbf24;
+}
+
+.tongs-inline.is-empty {
+    color: #f87171;
+}
+
+.opponent-dead-icon {
+    font-size: 13px;
+    line-height: 1;
+    flex-shrink: 0;
 }
 
 /* Indikátor Dřevěných kleští (Durability) */
@@ -577,103 +406,55 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    min-width: 148px;
-    padding: 14px 20px;
-    border-radius: 20px;
-    background: linear-gradient(145deg, #191c2b 0%, #10121b 100%);
-    border: 1.5px solid #2e344b;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    padding: 4px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
     color: #f3f4f6;
     cursor: default;
-    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+    outline: none;
+}
+
+.cauldron-svg {
+    width: 84px;
+    height: 80px;
+    transition: filter 0.2s ease;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6));
 }
 
 .magic-cauldron-btn.is-clickable {
     cursor: pointer;
-    border-color: #10b981;
-    box-shadow: 0 0 26px rgba(16, 185, 129, 0.28), 0 10px 30px rgba(0, 0, 0, 0.6);
 }
 
-.magic-cauldron-btn.is-clickable:hover {
-    transform: translateY(-4px) scale(1.03);
-    border-color: #34d399;
-    box-shadow: 0 0 36px rgba(16, 185, 129, 0.45), 0 14px 34px rgba(0, 0, 0, 0.65);
+.magic-cauldron-btn.is-clickable .cauldron-svg {
+    filter: drop-shadow(0 0 14px rgba(16, 185, 129, 0.55));
 }
 
-.magic-cauldron-btn.is-clickable:active {
-    transform: translateY(-1px) scale(0.99);
+.magic-cauldron-btn.is-clickable:hover .cauldron-svg {
+    filter: drop-shadow(0 0 22px rgba(16, 185, 129, 0.85));
 }
 
-.magic-cauldron-btn.is-bubbling {
-    animation: cauldronPulse 0.65s ease-in-out infinite alternate;
+.magic-cauldron-btn.is-bubbling .cauldron-svg {
+    animation: cauldronGlow 0.65s ease-in-out infinite alternate;
 }
 
-@keyframes cauldronPulse {
+@keyframes cauldronGlow {
     from {
-        box-shadow: 0 0 20px rgba(16, 185, 129, 0.35);
+        filter: drop-shadow(0 0 12px rgba(16, 185, 129, 0.5));
     }
     to {
-        box-shadow: 0 0 40px rgba(16, 185, 129, 0.7);
+        filter: drop-shadow(0 0 26px rgba(16, 185, 129, 0.95));
     }
 }
 
-.cauldron-pot {
-    position: relative;
-    width: 68px;
-    height: 68px;
-    border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #243832 0%, #121722 72%);
-    border: 1.5px solid rgba(16, 185, 129, 0.35);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: inset 0 0 18px rgba(16, 185, 129, 0.2);
-}
-
-.magic-cauldron-btn.is-clickable .cauldron-pot {
-    border-color: #10b981;
-    box-shadow: inset 0 0 22px rgba(16, 185, 129, 0.38);
-}
-
-.cauldron-emoji {
-    font-size: 32px;
-    line-height: 1;
-    filter: drop-shadow(0 2px 8px rgba(16, 185, 129, 0.35));
-}
-
-.cauldron-queue-count {
-    position: absolute;
-    top: -4px;
-    right: -6px;
-    min-width: 24px;
-    height: 24px;
-    padding: 0 6px;
-    border-radius: 999px;
-    background: #10b981;
-    color: #06140f;
+.cauldron-queue-text {
     font-size: 12px;
-    font-weight: 800;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
-    box-sizing: border-box;
-}
-
-.cauldron-title {
-    font-size: 13px;
-    font-weight: 700;
-    color: #f3f4f6;
-    letter-spacing: 0.3px;
-}
-
-.cauldron-subtitle {
-    font-size: 11px;
     font-weight: 500;
     color: #9ca3af;
+    letter-spacing: 0.2px;
 }
 
-.magic-cauldron-btn.is-clickable .cauldron-subtitle {
+.magic-cauldron-btn.is-clickable .cauldron-queue-text {
     color: #34d399;
     font-weight: 600;
 }
@@ -780,13 +561,16 @@
     font-size: 11px;
 }
 
-.my-cards-count-pill {
+.my-turn-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     font-size: 11px;
     font-weight: 600;
-    color: #10b981;
-    background: rgba(16, 185, 129, 0.1);
-    border: 1px solid rgba(16, 185, 129, 0.25);
-    padding: 3px 9px;
+    color: #34d399;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    padding: 3px 10px;
     border-radius: 999px;
 }
 
@@ -1051,23 +835,18 @@
    RESPONZIVNÍ OPTIMALIZACE PRO MOBILNÍ LANDSCAPE & PORTRAIT
    ========================================================= */
 
-/* Upozornění na portrait orientaci pouze na úzkých mobilech */
-@media (max-width: 640px) and (orientation: portrait) {
-    .mobile-portrait-hint {
-        display: flex;
-    }
-}
-
 /* Mobilní zobrazení (úzké displeje) */
 @media (max-width: 768px) {
-    .gameboard-topbar {
-        height: 42px;
-        padding: 0 10px;
+    .btn-floating-leave {
+        top: 8px;
+        right: 8px;
+        padding: 5px 10px;
+        font-size: 11px;
     }
 
     .gameboard-table {
         grid-template-columns: minmax(76px, 1fr) auto minmax(76px, 1fr);
-        padding: 6px 10px;
+        padding: 8px 10px;
         padding-bottom: max(6px, env(safe-area-inset-bottom, 6px));
         gap: 4px;
     }
@@ -1083,28 +862,19 @@
         gap: 4px;
     }
 
-    .opponent-card {
-        min-width: 0;
-        width: 100%;
-        max-width: 118px;
-        padding: 5px 7px;
-        gap: 3px;
-    }
-
-    .opponent-seat.seat-top .opponent-card {
-        width: auto;
-        max-width: 190px;
+    .opponent-info-row {
+        gap: 4px;
+        flex-wrap: wrap;
     }
 
     .opponent-name {
         font-size: 11px;
-        max-width: 70px;
+        max-width: 72px;
     }
 
-    .opponent-hand-count,
+    .tongs-inline,
     .tongs-badge {
         font-size: 10px;
-        padding: 1px 5px;
     }
 
     .opponent-cards-fan.is-top {
@@ -1133,28 +903,13 @@
         font-size: 9px;
     }
 
-    .magic-cauldron-btn {
-        min-width: 112px;
-        padding: 9px 14px;
-        border-radius: 16px;
-        gap: 4px;
+    .cauldron-svg {
+        width: 64px;
+        height: 60px;
     }
 
-    .cauldron-pot {
-        width: 50px;
-        height: 50px;
-    }
-
-    .cauldron-emoji {
-        font-size: 24px;
-    }
-
-    .cauldron-title {
+    .cauldron-queue-text {
         font-size: 11px;
-    }
-
-    .cauldron-subtitle {
-        font-size: 10px;
     }
 
     .my-hand-card {
@@ -1179,14 +934,15 @@
 
 /* Mobilní Landscape (nízká výška obrazovky - vše se musí vejít bez scrollu) */
 @media (max-height: 540px) {
-    .gameboard-topbar {
-        height: 38px;
-        padding: 0 12px;
-        font-size: 12px;
+    .btn-floating-leave {
+        top: 8px;
+        right: 10px;
+        padding: 4px 10px;
+        font-size: 11px;
     }
 
     .gameboard-table {
-        padding: 4px 14px;
+        padding: 6px 14px;
         padding-bottom: max(4px, env(safe-area-inset-bottom, 4px));
         gap: 4px;
     }
@@ -1219,41 +975,17 @@
         flex-direction: row-reverse;
     }
 
-    .opponent-card {
-        padding: 4px 8px;
-        min-width: 104px;
-        max-width: 145px;
-        gap: 2px;
+    .opponent-info-row {
+        gap: 5px;
     }
 
-    .magic-cauldron-btn {
-        min-width: 118px;
-        padding: 7px 14px;
-        border-radius: 14px;
-        gap: 3px;
+    .cauldron-svg {
+        width: 56px;
+        height: 52px;
     }
 
-    .cauldron-pot {
-        width: 44px;
-        height: 44px;
-    }
-
-    .cauldron-emoji {
-        font-size: 22px;
-    }
-
-    .cauldron-queue-count {
-        min-width: 20px;
-        height: 20px;
-        font-size: 11px;
-    }
-
-    .cauldron-title {
-        font-size: 11px;
-    }
-
-    .cauldron-subtitle {
-        font-size: 9px;
+    .cauldron-queue-text {
+        font-size: 10px;
     }
 
     .my-zone {
@@ -1265,7 +997,7 @@
     }
 
     .my-tongs-pill,
-    .my-cards-count-pill {
+    .my-turn-pill {
         padding: 2px 8px;
         font-size: 10px;
     }

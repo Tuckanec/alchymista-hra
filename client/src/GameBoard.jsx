@@ -33,6 +33,69 @@ function TongsIcon({ size = 14 }) {
     );
 }
 
+// Minimalistická SVG grafika Společného magického kotle (bez rámečku a pozadí)
+function CauldronGraphic({ isActive }) {
+    return (
+        <svg
+            className="cauldron-svg"
+            viewBox="0 0 80 76"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+        >
+            {/* Bubliny stoupající z kotle */}
+            <circle cx="33" cy="12" r="3" fill={isActive ? '#34d399' : '#4b5563'} opacity={isActive ? '0.9' : '0.45'} />
+            <circle cx="46" cy="8" r="2.2" fill={isActive ? '#10b981' : '#4b5563'} opacity={isActive ? '0.8' : '0.4'} />
+            <circle cx="41" cy="16" r="2" fill={isActive ? '#6ee7b7' : '#6b7280'} opacity={isActive ? '0.85' : '0.4'} />
+
+            {/* Hladina lektvaru */}
+            <ellipse
+                cx="40"
+                cy="27"
+                rx="22"
+                ry="6"
+                fill={isActive ? '#10b981' : '#1f2937'}
+                fillOpacity={isActive ? '0.35' : '0.6'}
+            />
+
+            {/* Tělo kotle */}
+            <path
+                d="M16 28C16 24 26 22 40 22C54 22 64 24 64 28C66 36 66 49 60 57C55 64 48 67 40 67C32 67 25 64 20 57C14 49 14 36 16 28Z"
+                fill="#161925"
+                stroke={isActive ? '#10b981' : '#3b4259'}
+                strokeWidth="2.5"
+            />
+
+            {/* Okraj kotle */}
+            <ellipse
+                cx="40"
+                cy="27"
+                rx="24"
+                ry="5.5"
+                fill="#1c2030"
+                stroke={isActive ? '#34d399' : '#4b526d'}
+                strokeWidth="2.2"
+            />
+            <ellipse
+                cx="40"
+                cy="27"
+                rx="18"
+                ry="3"
+                fill={isActive ? '#10b981' : '#252a3d'}
+                fillOpacity={isActive ? '0.75' : '0.8'}
+            />
+
+            {/* Boční úchyty */}
+            <path d="M15 35C10 35 9 43 15 44" stroke={isActive ? '#10b981' : '#3b4259'} strokeWidth="2.2" strokeLinecap="round" />
+            <path d="M65 35C70 35 71 43 65 44" stroke={isActive ? '#10b981' : '#3b4259'} strokeWidth="2.2" strokeLinecap="round" />
+
+            {/* Nožičky kotle */}
+            <path d="M25 63L22 71" stroke={isActive ? '#10b981' : '#3b4259'} strokeWidth="2.8" strokeLinecap="round" />
+            <path d="M55 63L58 71" stroke={isActive ? '#10b981' : '#3b4259'} strokeWidth="2.8" strokeLinecap="round" />
+        </svg>
+    );
+}
+
 export default function GameBoard({
     roomCode,
     roomName,
@@ -68,10 +131,6 @@ export default function GameBoard({
 
     // Příznak úvodní animace rozdání 5 karet
     const [isDealingAnimation, setIsDealingAnimation] = useState(true);
-
-    // Mobilní landscape nápověda (možno zavřít nebo přepnout do fullscreen)
-    const [dismissedPortraitHint, setDismissedPortraitHint] = useState(false);
-    const [isFullscreen, setIsFullscreen] = useState(false);
 
     // Sledování odpojených hráčů a jejich zbývajícího času { [playerId]: seconds }
     const [disconnectedPlayers, setDisconnectedPlayers] = useState({});
@@ -170,34 +229,6 @@ export default function GameBoard({
             return () => clearTimeout(timer);
         }
     }, [gameStatus]);
-
-    // Sledování stavu Fullscreen API
-    useEffect(() => {
-        const handleFsChange = () => {
-            setIsFullscreen(Boolean(document.fullscreenElement));
-        };
-        document.addEventListener('fullscreenchange', handleFsChange);
-        return () => document.removeEventListener('fullscreenchange', handleFsChange);
-    }, []);
-
-    const handleToggleFullscreenLandscape = async () => {
-        try {
-            if (!document.fullscreenElement) {
-                await document.documentElement.requestFullscreen?.();
-                if (window.screen?.orientation?.lock) {
-                    try {
-                        await window.screen.orientation.lock('landscape');
-                    } catch {
-                        // Některé prohlížeče zamčení orientace nepovolí
-                    }
-                }
-            } else {
-                await document.exitFullscreen?.();
-            }
-        } catch (err) {
-            console.warn('Fullscreen přepnutí nebylo povoleno:', err);
-        }
-    };
 
     // =========================================================
     // 1. SUPABASE REALTIME: PRESENCE, BROADCAST & POSTGRES CHANGES
@@ -590,10 +621,6 @@ export default function GameBoard({
         rightOpponent = opponents[opponents.length - 1];
     }
 
-    // Kdo je zrovna na tahu podle jména
-    const currentTurnPlayer = mappedPlayers.find((p) => p.id === String(currentTurnPlayerId));
-    const currentTurnPlayerName = currentTurnPlayer?.name || 'Soupeř';
-
     // Určení vítěze (jediný přeživší hráč)
     const winnerPlayer = alivePlayers.length === 1 ? alivePlayers[0] : (alivePlayers[0] || null);
     const winnerName = winnerPlayer?.name || 'Přeživší alchymista';
@@ -908,48 +935,34 @@ export default function GameBoard({
                     })}
                 </div>
 
-                {/* Profilový štítek protihráče včetně indikátoru kleští */}
+                {/* Kompaktní řádek soupeře bez obdélníkového boxu: Avatar + Jméno + Kleště */}
                 <div
-                    className={`opponent-card ${isOppTurn && !isOppDead ? 'is-turn' : ''} ${isOppDead ? 'is-dead' : ''} ${isDisconnected ? 'is-disconnected' : ''}`}
+                    className={`opponent-info-row ${isOppTurn && !isOppDead ? 'is-turn' : ''} ${isOppDead ? 'is-dead' : ''} ${isDisconnected ? 'is-disconnected' : ''}`}
                 >
-                    <div className="opponent-header">
-                        <div className="opponent-name-group">
-                            {isOppTurn && !isOppDead && (
-                                <span className="turn-dot-pulse" title="Na tahu"></span>
-                            )}
-                            <Avatar
-                                avatarUrl={opp.avatarUrl}
-                                name={opp.name}
-                                size={22}
-                                className="opponent-avatar"
-                            />
-                            <span className={`opponent-name ${isOppDead ? 'text-dead' : ''}`}>
-                                {opp.isHost ? '👑 ' : ''}
-                                {opp.name}
-                            </span>
-                        </div>
-
-                        {isOppDead ? (
-                            <span className="opponent-dead-badge">💀 VYŘAZEN</span>
-                        ) : isDisconnected ? (
-                            <span className="disconnect-countdown">
-                                Odpojen ({remainingSeconds}s)
-                            </span>
-                        ) : null}
-                    </div>
-
-                    <div className="opponent-meta">
-                        <span className="opponent-hand-count" title="Počet karet v ruce">
-                            🂠 {oppHandCount}
+                    <Avatar
+                        avatarUrl={opp.avatarUrl}
+                        name={opp.name}
+                        size={24}
+                        className="opponent-avatar"
+                    />
+                    <span className={`opponent-name ${isOppDead ? 'text-dead' : ''}`}>
+                        {opp.isHost ? '👑 ' : ''}
+                        {opp.name}
+                    </span>
+                    <span
+                        className={`tongs-inline ${tongsClass}`}
+                        title={`Dřevěné kleště: ${opp.tongsDurability}/${MAX_TONGS_DURABILITY}`}
+                    >
+                        <TongsIcon size={12} />
+                        <span>{opp.tongsDurability}/{MAX_TONGS_DURABILITY}</span>
+                    </span>
+                    {isOppDead ? (
+                        <span className="opponent-dead-icon" title="Vyřazen">💀</span>
+                    ) : isDisconnected ? (
+                        <span className="disconnect-countdown">
+                            {remainingSeconds}s
                         </span>
-                        <span
-                            className={`tongs-badge ${tongsClass}`}
-                            title={`Dřevěné kleště: ${opp.tongsDurability}/${MAX_TONGS_DURABILITY}`}
-                        >
-                            <TongsIcon size={12} />
-                            <span>{opp.tongsDurability}/{MAX_TONGS_DURABILITY}</span>
-                        </span>
-                    </div>
+                    ) : null}
                 </div>
             </div>
         );
@@ -962,78 +975,15 @@ export default function GameBoard({
 
     return (
         <div className="gameboard-container">
-            {/* Nápověda pro mobilní orientaci na výšku (neblokující, lze přepnout do fullscreen landscape nebo skrýt) */}
-            {!dismissedPortraitHint && (
-                <div className="mobile-portrait-hint" role="region" aria-label="Doporučení orientace na šířku">
-                    <span className="portrait-hint-text">📱 Pro nejlepší zážitek otoč mobil na šířku</span>
-                    <div className="portrait-hint-actions">
-                        <button
-                            type="button"
-                            onClick={handleToggleFullscreenLandscape}
-                            className="btn-portrait-fullscreen"
-                        >
-                            Na šířku
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setDismissedPortraitHint(true)}
-                            className="btn-portrait-dismiss"
-                            aria-label="Zavřít upozornění"
-                        >
-                            ✕
-                        </button>
-                    </div>
-                </div>
-            )}
-
-            {/* Horní lišta herní desky: stav tahu pro všechny hráče + ovládání */}
-            <header className="gameboard-topbar">
-                <div className="topbar-user-badge">
-                    <Avatar
-                        avatarUrl={user.avatar_url}
-                        name={user.prezdivka}
-                        size={26}
-                        className="topbar-avatar"
-                    />
-                    <strong className={`topbar-player-name ${!isMeAlive ? 'text-dead' : ''}`}>
-                        {user.prezdivka}
-                    </strong>
-                    {isHost && <span className="badge-host-crown">👑</span>}
-
-                    {!isMeAlive ? (
-                        <span className="topbar-dead-badge">💀 VYŘAZEN</span>
-                    ) : isMyTurn ? (
-                        <span className="topbar-turn-badge">
-                            <span className="turn-dot-pulse"></span> Jsi na tahu
-                            {gameState.drawsRemaining > 1 ? ` (${gameState.drawsRemaining}×)` : ''}
-                        </span>
-                    ) : (
-                        <span className="topbar-waiting-badge">
-                            Na tahu: <strong>{currentTurnPlayerName}</strong>
-                        </span>
-                    )}
-                </div>
-
-                <div className="topbar-actions">
-                    <button
-                        type="button"
-                        onClick={handleToggleFullscreenLandscape}
-                        className="btn-topbar-fullscreen"
-                        title={isFullscreen ? 'Ukončit celou obrazovku' : 'Celá obrazovka na šířku'}
-                        aria-label="Přepnout celou obrazovku"
-                    >
-                        {isFullscreen ? '🗗' : '⛶'}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={onLeaveRoom}
-                        className="btn-topbar-leave"
-                        title="Opustit hru"
-                    >
-                        Opustit hru
-                    </button>
-                </div>
-            </header>
+            {/* Plovoucí červené tlačítko pro opuštění hry v pravém horním rohu */}
+            <button
+                type="button"
+                onClick={onLeaveRoom}
+                className="btn-floating-leave"
+                title="Opustit hru"
+            >
+                Opustit hru
+            </button>
 
             {/* Hlavní rozvržení: Herní stůl v jednom 100dvh viewportu (UNO styl) */}
             <div className="gameboard-layout">
@@ -1054,7 +1004,7 @@ export default function GameBoard({
                         {renderOpponentSeat(leftOpponent, 'left')}
                     </section>
 
-                    {/* 3. Středová zóna: Společný magický kotel (+ náhled vytažené karty / odhazovací hromádka) */}
+                    {/* 3. Středová zóna: Čistý Magický kotel bez rámečku (+ náhled vytažené karty / odhazovací hromádka) */}
                     <section className="cauldron-center-zone" aria-label="Společný magický kotel">
                         <div className="cauldron-stage">
                             <button
@@ -1064,17 +1014,8 @@ export default function GameBoard({
                                 disabled={!canDrawFromCauldron}
                                 title={canDrawFromCauldron ? 'Klikni a dober si kartu z Magického kotle' : 'Společný magický kotel'}
                             >
-                                <div className="cauldron-rim-glow"></div>
-                                <div className="cauldron-pot">
-                                    <span className="cauldron-emoji" aria-hidden="true">⚗️</span>
-                                    <span className="cauldron-queue-count" title="Zbývající položky ve frontě kotle">
-                                        {queueCount}
-                                    </span>
-                                </div>
-                                <span className="cauldron-title">Magický kotel</span>
-                                <span className="cauldron-subtitle">
-                                    {canDrawFromCauldron ? 'Klikni pro dobrání' : `Ve frontě: ${queueCount}`}
-                                </span>
+                                <CauldronGraphic isActive={canDrawFromCauldron} />
+                                <span className="cauldron-queue-text">Ve frontě: {queueCount}</span>
                             </button>
 
                             {discardCount > 0 && (
@@ -1128,9 +1069,12 @@ export default function GameBoard({
                                 <span>Dřevěné kleště: <strong>{myTongsDurability}/{MAX_TONGS_DURABILITY}</strong></span>
                             </span>
 
-                            <span className="my-cards-count-pill">
-                                🂠 {myHand.length}
-                            </span>
+                            {isMyTurn && isMeAlive && (
+                                <span className="my-turn-pill">
+                                    <span className="turn-dot-pulse"></span> Jsi na tahu
+                                    {gameState.drawsRemaining > 1 ? ` (${gameState.drawsRemaining}×)` : ''}
+                                </span>
+                            )}
 
                             {!isMeAlive && (
                                 <span className="dead-tag">💀 VYŘAZEN</span>
