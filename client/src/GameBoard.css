@@ -1,4 +1,4 @@
-/* Herní deska - čistý minimalistický dark-mode layout */
+/* Herní deska - čistý minimalistický dark-mode layout se zaoblenými rohy a zelenými akcenty */
 .gameboard-container {
     width: 100vw;
     height: 100dvh;
@@ -10,43 +10,93 @@
     overflow: hidden;
     font-family: inherit;
     position: relative;
+    user-select: none;
+}
+
+/* Mobilní upozornění na orientaci na šířku (zobrazí se pouze na úzkých obrazovkách v portrait režimu) */
+.mobile-portrait-hint {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    background: #141a22;
+    border-bottom: 1px solid rgba(16, 185, 129, 0.3);
+    font-size: 11px;
+    color: #d1d5db;
+    z-index: 40;
+    flex-shrink: 0;
+}
+
+.portrait-hint-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.portrait-hint-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.btn-portrait-fullscreen {
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    color: #34d399;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.btn-portrait-dismiss {
+    background: transparent;
+    border: none;
+    color: #9ca3af;
+    font-size: 13px;
+    cursor: pointer;
+    padding: 2px 6px;
 }
 
 /* Horní lišta herní desky */
 .gameboard-topbar {
-    height: 52px;
+    height: 48px;
+    flex-shrink: 0;
     background: #14151e;
     border-bottom: 1px solid #242635;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0 20px;
+    padding: 0 16px;
     font-size: 13px;
-    z-index: 10;
+    z-index: 20;
     box-sizing: border-box;
+    gap: 10px;
 }
 
 .badge-host-crown {
-    color: #10b981;
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 13px;
+    line-height: 1;
 }
 
 .topbar-user-badge {
     display: flex;
     align-items: center;
-    gap: 10px;
-}
-
-.topbar-label {
-    color: #9ca3af;
-    font-size: 12px;
+    gap: 8px;
+    min-width: 0;
 }
 
 .topbar-player-name {
     color: #f3f4f6;
     font-weight: 600;
-    font-size: 14px;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 140px;
 }
 
 .topbar-turn-badge {
@@ -60,6 +110,25 @@
     padding: 3px 10px;
     border-radius: 12px;
     font-weight: 600;
+    white-space: nowrap;
+}
+
+.topbar-waiting-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: #9ca3af;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid #2a2d3e;
+    padding: 3px 10px;
+    border-radius: 12px;
+    white-space: nowrap;
+}
+
+.topbar-waiting-badge strong {
+    color: #e5e7eb;
+    font-weight: 600;
 }
 
 .topbar-dead-badge {
@@ -70,19 +139,48 @@
     border: 1px solid rgba(239, 68, 68, 0.4);
     padding: 3px 10px;
     border-radius: 12px;
+    white-space: nowrap;
 }
 
-/* Malé čisté tlačítko Opustit hru v pravém horním rohu */
+.topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.btn-topbar-fullscreen {
+    background: transparent;
+    border: 1px solid #2b2e3f;
+    color: #9ca3af;
+    font-size: 14px;
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+}
+
+.btn-topbar-fullscreen:hover {
+    border-color: #10b981;
+    color: #10b981;
+    background: rgba(16, 185, 129, 0.1);
+}
+
 .btn-topbar-leave {
     background: transparent;
     border: 1px solid #323548;
     color: #9ca3af;
     font-size: 12px;
     font-weight: 500;
-    padding: 6px 14px;
+    padding: 5px 12px;
     border-radius: 6px;
     cursor: pointer;
     transition: all 0.15s ease;
+    white-space: nowrap;
 }
 
 .btn-topbar-leave:hover {
@@ -116,7 +214,7 @@
     }
 }
 
-/* Zvýraznění mrtvého hráče */
+/* Zvýraznění vyřazeného hráče */
 .text-dead {
     color: #ef4444 !important;
     text-decoration: line-through !important;
@@ -124,13 +222,12 @@
     opacity: 0.85;
 }
 
-/* Hlavní rozvržení: celá šířka obrazovky bez postranního panelu */
+/* Hlavní rozvržení: 100dvh bez scrollování */
 .gameboard-layout {
     display: flex;
     flex-direction: column;
     flex: 1;
     width: 100%;
-    height: calc(100dvh - 52px);
     min-height: 0;
     overflow: hidden;
 }
@@ -146,11 +243,12 @@
         "bottom bottom bottom";
     align-items: center;
     justify-items: center;
-    padding: 14px 20px;
+    padding: 10px 18px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom, 10px));
     background: radial-gradient(circle at center, #151726 0%, #0c0d13 100%);
     overflow: hidden;
     position: relative;
-    gap: 10px;
+    gap: 8px;
     flex: 1;
     min-height: 0;
     box-sizing: border-box;
@@ -162,7 +260,7 @@
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 }
 
-/* Zóny stolu */
+/* Zóny soupeřů */
 .table-zone-top {
     grid-area: top;
     display: flex;
@@ -196,6 +294,12 @@
     z-index: 10;
 }
 
+.no-opponents-hint {
+    font-size: 13px;
+    color: #6b7280;
+    font-style: italic;
+}
+
 /* Pozice jednoho protihráče (karty + štítek jména) */
 .opponent-seat {
     display: flex;
@@ -207,7 +311,7 @@
 
 .opponent-seat.seat-top {
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
 }
 
 .opponent-seat.seat-left {
@@ -230,23 +334,21 @@
 }
 
 .opponent-cards-fan.is-dead {
-    opacity: 0.45;
+    opacity: 0.4;
 }
 
-/* Horní hráč: horizontální řada karet rubem nahoru */
 .opponent-cards-fan.is-top {
-    --card-w: 40px;
-    --card-h: 58px;
-    --stack-max: 240px;
+    --card-w: 38px;
+    --card-h: 54px;
+    --stack-max: 230px;
     flex-direction: row;
 }
 
-/* Boční hráči (vlevo / vpravo): karty otočené o 90° a skládané vertikálně */
 .opponent-cards-fan.is-left,
 .opponent-cards-fan.is-right {
-    --card-w: 56px;
-    --card-h: 38px;
-    --stack-max: 210px;
+    --card-w: 52px;
+    --card-h: 36px;
+    --stack-max: 190px;
     flex-direction: column;
 }
 
@@ -264,15 +366,17 @@
     transition: margin 0.25s ease, transform 0.2s ease;
 }
 
-/* Plynulé překrývání karet podle počtu (horizontální horní hráč) */
-.opponent-cards-fan.is-top .opponent-mini-card:not(:first-child) {
-    margin-left: calc(min(24px, (var(--stack-max) - var(--card-w)) / var(--card-steps)) - var(--card-w));
+.opponent-mini-card.has-potion {
+    border-color: rgba(56, 189, 248, 0.55);
 }
 
-/* Plynulé překrývání karet podle počtu (vertikální boční hráči) */
+.opponent-cards-fan.is-top .opponent-mini-card:not(:first-child) {
+    margin-left: calc(min(22px, (var(--stack-max) - var(--card-w)) / var(--card-steps)) - var(--card-w));
+}
+
 .opponent-cards-fan.is-left .opponent-mini-card:not(:first-child),
 .opponent-cards-fan.is-right .opponent-mini-card:not(:first-child) {
-    margin-top: calc(min(20px, (var(--stack-max) - var(--card-h)) / var(--card-steps)) - var(--card-h));
+    margin-top: calc(min(18px, (var(--stack-max) - var(--card-h)) / var(--card-steps)) - var(--card-h));
 }
 
 .opponent-mini-card-inner {
@@ -288,8 +392,13 @@
 
 .opponent-mini-sigil {
     font-size: 11px;
-    opacity: 0.65;
+    opacity: 0.72;
     line-height: 1;
+}
+
+.opponent-mini-card.has-potion .opponent-mini-sigil {
+    opacity: 1;
+    filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.5));
 }
 
 .opponent-mini-card.is-left .opponent-mini-sigil {
@@ -300,19 +409,14 @@
     transform: rotate(-90deg);
 }
 
-.no-opponents-hint {
-    font-size: 13px;
-    color: #6b7280;
-    font-style: italic;
-}
-
+/* Profilový štítek soupeře */
 .opponent-card {
     background: #161722;
     border: 1px solid #252838;
     border-radius: 10px;
-    padding: 8px 12px;
+    padding: 7px 11px;
     min-width: 132px;
-    max-width: 190px;
+    max-width: 195px;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -341,40 +445,35 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
 }
 
 .opponent-name-group {
     display: flex;
     align-items: center;
     gap: 6px;
+    min-width: 0;
 }
 
 .opponent-name {
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
     color: #e5e7eb;
-}
-
-.opponent-turn-indicator {
-    font-size: 10px;
-    font-weight: 600;
-    color: #10b981;
-    background: rgba(16, 185, 129, 0.15);
-    border: 1px solid rgba(16, 185, 129, 0.35);
-    padding: 1px 6px;
-    border-radius: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .opponent-dead-badge {
-    font-size: 10px;
+    font-size: 9px;
     font-weight: 700;
     color: #ef4444;
     background: rgba(239, 68, 68, 0.18);
     border: 1px solid rgba(239, 68, 68, 0.4);
-    padding: 1px 6px;
+    padding: 1px 5px;
     border-radius: 4px;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.4px;
+    flex-shrink: 0;
 }
 
 .opponent-meta {
@@ -383,7 +482,8 @@
     align-items: center;
     font-size: 11px;
     color: #9ca3af;
-    gap: 8px;
+    gap: 6px;
+    flex-wrap: wrap;
 }
 
 .opponent-hand-count {
@@ -392,11 +492,43 @@
     color: #10b981;
     background: rgba(16, 185, 129, 0.1);
     border: 1px solid rgba(16, 185, 129, 0.25);
-    padding: 2px 7px;
+    padding: 2px 6px;
     border-radius: 6px;
     display: inline-flex;
     align-items: center;
+    gap: 3px;
+}
+
+/* Indikátor Dřevěných kleští (Durability) */
+.tongs-badge {
+    display: inline-flex;
+    align-items: center;
     gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: 1px solid #2c3145;
+    background: #1b1d2b;
+    color: #d1d5db;
+}
+
+.tongs-badge.is-full {
+    color: #34d399;
+    background: rgba(16, 185, 129, 0.12);
+    border-color: rgba(16, 185, 129, 0.35);
+}
+
+.tongs-badge.is-mid {
+    color: #fbbf24;
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 158, 11, 0.32);
+}
+
+.tongs-badge.is-empty {
+    color: #f87171;
+    background: rgba(239, 68, 68, 0.12);
+    border-color: rgba(239, 68, 68, 0.35);
 }
 
 .disconnect-countdown {
@@ -415,277 +547,214 @@
     50% { opacity: 0.6; }
 }
 
-/* 2. Středová zóna: Balíček karet */
-.roulette-center-zone {
+/* =========================================================
+   STŘEDOVÁ ZÓNA: SPOLEČNÝ MAGICKÝ KOTEL
+   ========================================================= */
+.cauldron-center-zone {
     grid-area: center;
     display: flex;
     justify-content: center;
     align-items: center;
-    margin: 0;
-    padding: 6px 0;
     width: 100%;
     position: relative;
     z-index: 30;
     overflow: visible;
 }
 
-.roulette-frame {
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    padding: 0;
-    text-align: center;
+.cauldron-stage {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 12px;
-    position: relative;
-    overflow: visible;
-}
-
-.roulette-header {
-    width: 100%;
-    display: flex;
     justify-content: center;
-    align-items: center;
+    gap: 8px;
 }
 
-.roulette-deck-count {
+.magic-cauldron-btn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 148px;
+    padding: 14px 20px;
+    border-radius: 20px;
+    background: linear-gradient(145deg, #191c2b 0%, #10121b 100%);
+    border: 1.5px solid #2e344b;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    color: #f3f4f6;
+    cursor: default;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.magic-cauldron-btn.is-clickable {
+    cursor: pointer;
+    border-color: #10b981;
+    box-shadow: 0 0 26px rgba(16, 185, 129, 0.28), 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+
+.magic-cauldron-btn.is-clickable:hover {
+    transform: translateY(-4px) scale(1.03);
+    border-color: #34d399;
+    box-shadow: 0 0 36px rgba(16, 185, 129, 0.45), 0 14px 34px rgba(0, 0, 0, 0.65);
+}
+
+.magic-cauldron-btn.is-clickable:active {
+    transform: translateY(-1px) scale(0.99);
+}
+
+.magic-cauldron-btn.is-bubbling {
+    animation: cauldronPulse 0.65s ease-in-out infinite alternate;
+}
+
+@keyframes cauldronPulse {
+    from {
+        box-shadow: 0 0 20px rgba(16, 185, 129, 0.35);
+    }
+    to {
+        box-shadow: 0 0 40px rgba(16, 185, 129, 0.7);
+    }
+}
+
+.cauldron-pot {
+    position: relative;
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #243832 0%, #121722 72%);
+    border: 1.5px solid rgba(16, 185, 129, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: inset 0 0 18px rgba(16, 185, 129, 0.2);
+}
+
+.magic-cauldron-btn.is-clickable .cauldron-pot {
+    border-color: #10b981;
+    box-shadow: inset 0 0 22px rgba(16, 185, 129, 0.38);
+}
+
+.cauldron-emoji {
+    font-size: 32px;
+    line-height: 1;
+    filter: drop-shadow(0 2px 8px rgba(16, 185, 129, 0.35));
+}
+
+.cauldron-queue-count {
+    position: absolute;
+    top: -4px;
+    right: -6px;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #10b981;
+    color: #06140f;
     font-size: 12px;
-    font-weight: 600;
-    color: #10b981;
-    background: rgba(16, 185, 129, 0.12);
-    border: 1px solid rgba(16, 185, 129, 0.3);
-    padding: 4px 12px;
-    border-radius: 8px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    box-sizing: border-box;
+}
+
+.cauldron-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #f3f4f6;
     letter-spacing: 0.3px;
 }
 
-/* =========================================================
-   3D ANIMACE OTÁČENÍ KARTY (CARD FLIP)
-   ========================================================= */
-
-.roulette-deck-display {
-    position: relative;
-    width: 145px;
-    height: 205px;
-    margin: 8px 0;
-    overflow: visible;
+.cauldron-subtitle {
+    font-size: 11px;
+    font-weight: 500;
+    color: #9ca3af;
 }
 
-.card-flip-wrap {
-    position: relative;
-    width: 100%;
-    height: 100%;
-    perspective: 1000px;
-    overflow: visible;
+.magic-cauldron-btn.is-clickable .cauldron-subtitle {
+    color: #34d399;
+    font-weight: 600;
 }
 
-/* a) Spodní vrstva (podklad balíčku): statická karta otočená rubem navrch */
-.card-static-base {
+.discard-pile-chip {
+    font-size: 11px;
+    color: #9ca3af;
+    background: #151722;
+    border: 1px solid #26293a;
+    padding: 3px 10px;
+    border-radius: 999px;
+}
+
+/* Náhled vytažené karty z kotle */
+.cauldron-reveal-card {
     position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    border-radius: 14px;
-    user-select: none;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.9);
+    opacity: 0;
     pointer-events: none;
-    z-index: 1;
-}
-
-/* b) Vrchní vrstva (lízací karta): položena přesně na podkladu */
-.card-3d-flipper {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    transform-style: preserve-3d;
-    transition: none; /* Ve výchozím stavu bez transition pro zrušení zpětné animace */
+    min-width: 170px;
+    padding: 12px 16px;
     border-radius: 14px;
-    user-select: none;
-    opacity: 1;
-    z-index: 2;
-}
-
-/* Klikatelný stav pro hráče na tahu */
-.card-3d-flipper.is-clickable {
-    cursor: pointer;
-}
-
-.card-3d-flipper.is-clickable:hover {
-    transform: translateY(-8px) scale(1.04);
-    transition: transform 0.2s ease;
-}
-
-.card-3d-flipper.is-clickable:active {
-    transform: translateY(-2px) scale(1.01);
-    transition: transform 0.1s ease;
-}
-
-/* Klíčová 3D otočka o 180 stupňů (pouze když je otočená) */
-.card-3d-flipper.is-flipped {
-    transform: rotateY(180deg) scale(1.05);
-    transition: transform 0.6s cubic-bezier(0.34, 1.4, 0.64, 1), opacity 0.25s ease;
-}
-
-/* Plynulé zmizení karty z balíčku po otočení safe karty */
-.card-3d-flipper.is-fading {
-    opacity: 0 !important;
-    transition: opacity 0.25s ease !important;
-    pointer-events: none;
-}
-
-/* Společný styl pro obě strany karty */
-.card-side {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    border-radius: 14px;
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
-    box-sizing: border-box;
+    background: #141824;
+    border: 2px solid #10b981;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.8), 0 0 24px rgba(16, 185, 129, 0.35);
     display: flex;
     flex-direction: column;
-    justify-content: center;
     align-items: center;
+    gap: 4px;
+    z-index: 50;
+    transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Zadní strana karty (rub: tajemná karta se sigilem před otočením) */
-.card-side-back {
-    background: linear-gradient(135deg, #1f2233 0%, #151724 100%);
-    border: 1px solid #3b405b;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
-    transform: rotateY(0deg);
-    gap: 10px;
+.cauldron-reveal-card.is-visible {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
 }
 
-.card-3d-flipper.is-clickable .card-side-back {
-    border-color: #10b981;
-    box-shadow: 0 0 18px rgba(16, 185, 129, 0.35);
+.cauldron-reveal-card.is-stone-saved {
+    border-color: #f59e0b;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.85), 0 0 26px rgba(245, 158, 11, 0.45);
 }
 
-.card-3d-flipper.is-clickable:hover .card-side-back {
-    border-color: #34d399;
-    box-shadow: 0 0 28px rgba(16, 185, 129, 0.6);
+.cauldron-reveal-card.is-stone-fatal {
+    border-color: #ef4444;
+    background: #231015;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.85), 0 0 30px rgba(239, 68, 68, 0.6);
 }
 
-.card-3d-flipper.is-clickable .card-label {
-    color: #34d399;
-}
-
-.card-sigil {
-    font-size: 40px;
-    filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.5));
-    transition: transform 0.2s ease;
-}
-
-.card-label {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 1.5px;
-    color: #9ca3af;
-    transition: color 0.2s ease;
-}
-
-.card-3d-flipper.is-clickable:hover .card-sigil {
-    transform: scale(1.15) rotate(5deg);
-}
-
-/* Přední strana karty (líc: po otočení o 180 stupňů) */
-.card-side-front {
-    transform: rotateY(180deg);
-}
-
-/* Bezpečná karta (safe): naprosto prázdná plocha karty bez textu a ikon */
-.card-side-front.is-safe {
-    background: linear-gradient(145deg, #13241b 0%, #0c1611 100%);
-    border: 2px solid #10b981;
-    box-shadow: 0 0 28px rgba(16, 185, 129, 0.45), 0 12px 24px rgba(0, 0, 0, 0.6);
-}
-
-/* Smrtící karta (killer): velká, výrazná lebka uprostřed */
-.card-side-front.is-killer {
-    background: linear-gradient(145deg, #2c0c10 0%, #160507 100%);
-    border: 2px solid #ef4444;
-    box-shadow: 0 0 35px rgba(239, 68, 68, 0.7), 0 12px 24px rgba(0, 0, 0, 0.7);
-}
-
-.card-killer-skull {
-    font-size: 68px;
+.reveal-icon {
+    font-size: 28px;
     line-height: 1;
-    filter: drop-shadow(0 0 18px rgba(239, 68, 68, 0.9));
-    animation: skull-pulse-anim 1s infinite alternate ease-in-out;
 }
 
-@keyframes skull-pulse-anim {
-    0% {
-        transform: scale(0.92);
-        filter: drop-shadow(0 0 12px rgba(239, 68, 68, 0.7));
-    }
-    100% {
-        transform: scale(1.08);
-        filter: drop-shadow(0 0 24px rgba(239, 68, 68, 1));
-    }
-}
-
-/* Spodní vrstvy pro fyzický stoh karet balíčku */
-.card-flip-wrap .card-layer {
-    position: absolute;
-    width: 100%;
-    height: 100%;
-    border-radius: 14px;
-    pointer-events: none;
-}
-
-.card-flip-wrap .layer-back-2 {
-    top: -8px;
-    left: 6px;
-    background: #151722;
-    border: 1px solid #262a3c;
-}
-
-.card-flip-wrap .layer-back-1 {
-    top: -4px;
-    left: 3px;
-    background: #181a26;
-    border: 1px solid #2d3146;
-}
-
-/* Stavové zprávy */
-.roulette-status-info {
+.reveal-name {
     font-size: 13px;
-    min-height: 20px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    font-weight: 700;
+    color: #f3f4f6;
+    text-align: center;
 }
 
-.status-note {
-    margin: 0;
-    font-weight: 500;
-}
-
-.status-note.waiting {
-    color: #9ca3af;
-}
-
-.status-note.my-turn {
-    color: #10b981;
+.reveal-outcome {
+    font-size: 11px;
     font-weight: 600;
+    color: #34d399;
+    text-align: center;
 }
 
-.status-note.dead {
-    color: #ef4444;
-    font-weight: 600;
+.cauldron-reveal-card.is-stone-saved .reveal-outcome {
+    color: #fbbf24;
 }
 
-.status-note.safe {
-    color: #10b981;
-    font-weight: 600;
+.cauldron-reveal-card.is-stone-fatal .reveal-outcome {
+    color: #f87171;
 }
 
-/* 3. Spodní zóna: Ruka a profil lokálního hráče */
+/* =========================================================
+   SPODNÍ ZÓNA: PRACOVNÍ PROSTOR A KARTY V RUCE
+   ========================================================= */
 .my-zone {
     grid-area: bottom;
     display: flex;
@@ -693,17 +762,52 @@
     align-items: center;
     justify-content: flex-end;
     width: 100%;
-    gap: 8px;
+    gap: 6px;
     z-index: 20;
 }
 
-/* Ruka hráče */
+.my-workspace-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.my-tongs-pill {
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+}
+
+.my-cards-count-pill {
+    font-size: 11px;
+    font-weight: 600;
+    color: #10b981;
+    background: rgba(16, 185, 129, 0.1);
+    border: 1px solid rgba(16, 185, 129, 0.25);
+    padding: 3px 9px;
+    border-radius: 999px;
+}
+
+.dead-tag {
+    font-size: 11px;
+    font-weight: 700;
+    color: #ef4444;
+    background: rgba(239, 68, 68, 0.18);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    padding: 3px 9px;
+    border-radius: 999px;
+    letter-spacing: 0.4px;
+}
+
+/* Ruka hráče u spodního okraje */
 .my-hand-container {
     display: flex;
     justify-content: center;
-    align-items: center;
+    align-items: flex-end;
     width: 100%;
-    padding: 0 12px;
+    padding: 0 8px;
     box-sizing: border-box;
     overflow: visible;
 }
@@ -714,8 +818,8 @@
     align-items: flex-end;
     flex-wrap: nowrap;
     position: relative;
-    padding: 45px 16px 8px 16px;
-    margin-top: -35px;
+    padding: 26px 14px 2px 14px;
+    margin-top: -20px;
     max-width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
@@ -726,38 +830,43 @@
     display: none;
 }
 
-/* Jednotlivá karta v ruce: čistý, elegantní flat design */
+/* Karta v ruce majitele (lícem nahoru) */
 .my-hand-card {
     position: relative;
-    width: 66px;
-    height: 94px;
-    border-radius: 8px;
+    width: 78px;
+    height: 108px;
+    border-radius: 10px;
     background: #141722;
     border: 1.5px solid #2d344a;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
     margin: 0 -4px;
-    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), margin 0.35s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), margin 0.3s ease, box-shadow 0.22s ease, border-color 0.22s ease;
     cursor: default;
     flex-shrink: 0;
-    user-select: none;
     box-sizing: border-box;
+    padding: 4px;
 }
 
+.my-hand-card.cat-plant { border-color: rgba(16, 185, 129, 0.42); }
+.my-hand-card.cat-animal { border-color: rgba(245, 158, 11, 0.42); }
+.my-hand-card.cat-liquid { border-color: rgba(56, 189, 248, 0.42); }
+.my-hand-card.cat-mineral { border-color: rgba(167, 139, 250, 0.42); }
+.my-hand-card.cat-potion { border-color: rgba(52, 211, 153, 0.65); }
+
 .my-hand-card:hover {
-    transform: translateY(-10px) scale(1.06);
+    transform: translateY(-12px) scale(1.06);
     border-color: #10b981;
     box-shadow: 0 8px 24px rgba(16, 185, 129, 0.3), 0 2px 8px rgba(0, 0, 0, 0.6);
     z-index: 60 !important;
 }
 
-/* Animace dosednutí nově líznuté karty do ruky */
 .my-hand-card.card-settle {
     animation: cardSettle 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes cardSettle {
     0% {
-        transform: translateY(-35px) scale(1.05);
+        transform: translateY(-32px) scale(1.05);
         opacity: 0;
     }
     100% {
@@ -766,31 +875,54 @@
     }
 }
 
-/* Vnitřní plocha prázdné karty */
 .hand-card-inner {
     width: 100%;
     height: 100%;
-    border-radius: 6px;
+    border-radius: 7px;
     background: linear-gradient(145deg, #181d2c 0%, #10121c 100%);
     display: flex;
+    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    border: 1px solid rgba(255, 255, 255, 0.04);
+    justify-content: space-between;
+    padding: 7px 4px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
     box-sizing: border-box;
+    text-align: center;
 }
 
-/* Úvodní animace rozdání karet z balíčku do ruky (zpomalená a plynulá) */
+.hand-card-icon {
+    font-size: 22px;
+    line-height: 1;
+}
+
+.hand-card-name {
+    font-size: 10px;
+    font-weight: 700;
+    color: #e5e7eb;
+    line-height: 1.15;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+.hand-card-cat {
+    font-size: 8px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #9ca3af;
+}
+
 .my-hand-card.deal-fly-in {
-    animation: dealFlyIn 0.65s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+    animation: dealFlyIn 0.55s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
 }
 
 @keyframes dealFlyIn {
     0% {
         opacity: 0;
-        transform: translateY(-240px) scale(1.4) rotate(4deg);
-    }
-    30% {
-        opacity: 0.9;
+        transform: translateY(-160px) scale(1.25) rotate(4deg);
     }
     100% {
         opacity: 1;
@@ -798,92 +930,9 @@
     }
 }
 
-.my-card {
-    width: 100%;
-    max-width: 440px;
-    background: #141620;
-    border: 1px solid #232738;
-    border-radius: 12px;
-    padding: 14px 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    transition: all 0.2s ease;
-    box-sizing: border-box;
-}
-
-.my-card.is-turn {
-    border-color: #10b981;
-    background: #13221e;
-    box-shadow: 0 0 16px rgba(16, 185, 129, 0.2);
-}
-
-.my-card.is-dead {
-    border-color: rgba(239, 68, 68, 0.6);
-    background: #1f1114;
-}
-
-.my-card-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.my-name-wrap {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.my-name {
-    font-size: 15px;
-    font-weight: 700;
-    color: #f3f4f6;
-}
-
-.host-badge {
-    font-size: 11px;
-    color: #10b981;
-    background: rgba(16, 185, 129, 0.12);
-    border: 1px solid rgba(16, 185, 129, 0.3);
-    padding: 2px 7px;
-    border-radius: 4px;
-}
-
-.my-meta-right {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.my-hand-counter {
-    font-size: 11px;
-    font-weight: 600;
-    color: #10b981;
-    background: rgba(16, 185, 129, 0.1);
-    border: 1px solid rgba(16, 185, 129, 0.25);
-    padding: 2px 8px;
-    border-radius: 6px;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
-
-.dead-tag {
-    font-size: 11px;
-    font-weight: 700;
-    color: #ef4444;
-    background: rgba(239, 68, 68, 0.18);
-    border: 1px solid rgba(239, 68, 68, 0.4);
-    padding: 2px 8px;
-    border-radius: 4px;
-    letter-spacing: 0.5px;
-}
-
 /* =========================================================
    4. MODAL OKNO KONCE HRY A VÍTĚZ
    ========================================================= */
-
 .game-over-modal-overlay {
     position: fixed;
     inset: 0;
@@ -907,8 +956,8 @@
     background: #161824;
     border: 1px solid #2d3248;
     border-radius: 16px;
-    padding: 36px 28px;
-    max-width: 420px;
+    padding: 32px 24px;
+    max-width: 400px;
     width: 100%;
     text-align: center;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
@@ -916,8 +965,8 @@
 }
 
 .game-over-heading {
-    margin: 0 0 16px 0;
-    font-size: 20px;
+    margin: 0 0 14px 0;
+    font-size: 18px;
     font-weight: 700;
     color: #9ca3af;
 }
@@ -926,8 +975,8 @@
     background: rgba(245, 158, 11, 0.08);
     border: 1px solid rgba(245, 158, 11, 0.25);
     border-radius: 12px;
-    padding: 20px 16px;
-    margin-bottom: 24px;
+    padding: 18px 14px;
+    margin-bottom: 20px;
 }
 
 .game-over-winner-label {
@@ -941,22 +990,22 @@
 
 .game-over-winner-name {
     margin: 0;
-    font-size: 32px;
+    font-size: 28px;
     font-weight: 800;
     color: #fef3c7;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.4px;
     word-break: break-word;
 }
 
 .game-over-actions {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
 }
 
 .btn-return-lobby {
     width: 100%;
-    padding: 12px 20px;
+    padding: 11px 18px;
     background: #10b981;
     color: #ffffff;
     border: none;
@@ -973,16 +1022,11 @@
     box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);
 }
 
-.waiting-host-notice,
 .waiting-host-text {
     font-size: 13px;
     color: #9ca3af;
     margin: 4px 0;
     font-style: italic;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
 }
 
 .btn-leave-permanently {
@@ -1003,12 +1047,29 @@
     border-color: #ef4444;
 }
 
-/* Responzivní doladění */
+/* =========================================================
+   RESPONZIVNÍ OPTIMALIZACE PRO MOBILNÍ LANDSCAPE & PORTRAIT
+   ========================================================= */
+
+/* Upozornění na portrait orientaci pouze na úzkých mobilech */
+@media (max-width: 640px) and (orientation: portrait) {
+    .mobile-portrait-hint {
+        display: flex;
+    }
+}
+
+/* Mobilní zobrazení (úzké displeje) */
 @media (max-width: 768px) {
+    .gameboard-topbar {
+        height: 42px;
+        padding: 0 10px;
+    }
+
     .gameboard-table {
-        grid-template-columns: minmax(78px, 1fr) auto minmax(78px, 1fr);
-        padding: 8px 10px;
-        gap: 6px;
+        grid-template-columns: minmax(76px, 1fr) auto minmax(76px, 1fr);
+        padding: 6px 10px;
+        padding-bottom: max(6px, env(safe-area-inset-bottom, 6px));
+        gap: 4px;
     }
 
     .gameboard-table.players-count-1,
@@ -1019,130 +1080,222 @@
     .opponent-seat.seat-left,
     .opponent-seat.seat-right {
         flex-direction: column-reverse;
-        gap: 6px;
+        gap: 4px;
     }
 
     .opponent-card {
         min-width: 0;
         width: 100%;
-        max-width: 120px;
-        padding: 6px 8px;
+        max-width: 118px;
+        padding: 5px 7px;
         gap: 3px;
     }
 
     .opponent-seat.seat-top .opponent-card {
         width: auto;
-        max-width: 180px;
+        max-width: 190px;
     }
 
     .opponent-name {
         font-size: 11px;
-        max-width: 72px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        max-width: 70px;
     }
 
-    .opponent-hand-count {
+    .opponent-hand-count,
+    .tongs-badge {
         font-size: 10px;
         padding: 1px 5px;
     }
 
     .opponent-cards-fan.is-top {
-        --card-w: 28px;
-        --card-h: 42px;
-        --stack-max: 160px;
+        --card-w: 26px;
+        --card-h: 38px;
+        --stack-max: 150px;
     }
 
     .opponent-cards-fan.is-top .opponent-mini-card:not(:first-child) {
-        margin-left: calc(min(18px, (var(--stack-max) - var(--card-w)) / var(--card-steps)) - var(--card-w));
+        margin-left: calc(min(16px, (var(--stack-max) - var(--card-w)) / var(--card-steps)) - var(--card-w));
     }
 
     .opponent-cards-fan.is-left,
     .opponent-cards-fan.is-right {
-        --card-w: 40px;
-        --card-h: 28px;
-        --stack-max: 145px;
+        --card-w: 36px;
+        --card-h: 25px;
+        --stack-max: 130px;
     }
 
     .opponent-cards-fan.is-left .opponent-mini-card:not(:first-child),
     .opponent-cards-fan.is-right .opponent-mini-card:not(:first-child) {
-        margin-top: calc(min(14px, (var(--stack-max) - var(--card-h)) / var(--card-steps)) - var(--card-h));
+        margin-top: calc(min(13px, (var(--stack-max) - var(--card-h)) / var(--card-steps)) - var(--card-h));
     }
 
     .opponent-mini-sigil {
         font-size: 9px;
     }
 
-    .roulette-frame {
-        padding: 0;
-        gap: 8px;
+    .magic-cauldron-btn {
+        min-width: 112px;
+        padding: 9px 14px;
+        border-radius: 16px;
+        gap: 4px;
     }
 
-    .roulette-deck-display {
-        width: 110px;
-        height: 156px;
-        margin: 2px 0;
+    .cauldron-pot {
+        width: 50px;
+        height: 50px;
     }
 
-    .card-killer-skull {
-        font-size: 48px;
+    .cauldron-emoji {
+        font-size: 24px;
     }
 
-    .my-hand-cards {
-        padding: 36px 12px 4px 12px;
-        margin-top: -28px;
+    .cauldron-title {
+        font-size: 11px;
+    }
+
+    .cauldron-subtitle {
+        font-size: 10px;
     }
 
     .my-hand-card {
-        width: 48px;
-        height: 70px;
-        margin: 0 -5px;
+        width: 60px;
+        height: 84px;
+        margin: 0 -4px;
+        padding: 3px;
     }
 
-    .my-card {
-        padding: 10px 14px;
+    .hand-card-icon {
+        font-size: 18px;
     }
 
-    @keyframes flyToHand {
-        0% {
-            transform: rotateY(180deg) scale(1.05) translateY(0);
-            opacity: 1;
-        }
-        85% {
-            opacity: 0.85;
-        }
-        100% {
-            transform: rotateY(180deg) scale(0.4) translateY(180px);
-            opacity: 0;
-        }
+    .hand-card-name {
+        font-size: 9px;
     }
 
-    @keyframes flyToOpponent {
-        0% {
-            transform: rotateY(180deg) scale(1.05) translateY(0);
-            opacity: 1;
-        }
-        85% {
-            opacity: 0.85;
-        }
-        100% {
-            transform: rotateY(180deg) scale(0.35) translateY(-180px);
-            opacity: 0;
-        }
+    .hand-card-cat {
+        font-size: 7px;
+    }
+}
+
+/* Mobilní Landscape (nízká výška obrazovky - vše se musí vejít bez scrollu) */
+@media (max-height: 540px) {
+    .gameboard-topbar {
+        height: 38px;
+        padding: 0 12px;
+        font-size: 12px;
     }
 
-    @keyframes dealFlyIn {
-        0% {
-            opacity: 0;
-            transform: translateY(-180px) scale(1.3) rotate(4deg);
-        }
-        30% {
-            opacity: 0.9;
-        }
-        100% {
-            opacity: 1;
-            transform: translateY(0) scale(1) rotate(0deg);
-        }
+    .gameboard-table {
+        padding: 4px 14px;
+        padding-bottom: max(4px, env(safe-area-inset-bottom, 4px));
+        gap: 4px;
+    }
+
+    .opponent-seat.seat-top {
+        flex-direction: row;
+        gap: 8px;
+    }
+
+    .opponent-cards-fan.is-top {
+        --card-w: 24px;
+        --card-h: 34px;
+        --stack-max: 140px;
+    }
+
+    .opponent-cards-fan.is-left,
+    .opponent-cards-fan.is-right {
+        --card-w: 34px;
+        --card-h: 22px;
+        --stack-max: 115px;
+    }
+
+    .opponent-seat.seat-left,
+    .opponent-seat.seat-right {
+        flex-direction: row;
+        gap: 6px;
+    }
+
+    .opponent-seat.seat-right {
+        flex-direction: row-reverse;
+    }
+
+    .opponent-card {
+        padding: 4px 8px;
+        min-width: 104px;
+        max-width: 145px;
+        gap: 2px;
+    }
+
+    .magic-cauldron-btn {
+        min-width: 118px;
+        padding: 7px 14px;
+        border-radius: 14px;
+        gap: 3px;
+    }
+
+    .cauldron-pot {
+        width: 44px;
+        height: 44px;
+    }
+
+    .cauldron-emoji {
+        font-size: 22px;
+    }
+
+    .cauldron-queue-count {
+        min-width: 20px;
+        height: 20px;
+        font-size: 11px;
+    }
+
+    .cauldron-title {
+        font-size: 11px;
+    }
+
+    .cauldron-subtitle {
+        font-size: 9px;
+    }
+
+    .my-zone {
+        gap: 3px;
+    }
+
+    .my-workspace-bar {
+        gap: 6px;
+    }
+
+    .my-tongs-pill,
+    .my-cards-count-pill {
+        padding: 2px 8px;
+        font-size: 10px;
+    }
+
+    .my-hand-cards {
+        padding: 18px 10px 0 10px;
+        margin-top: -14px;
+    }
+
+    .my-hand-card {
+        width: 58px;
+        height: 76px;
+        margin: 0 -3px;
+        padding: 3px;
+        border-radius: 8px;
+    }
+
+    .hand-card-inner {
+        padding: 4px 2px;
+    }
+
+    .hand-card-icon {
+        font-size: 16px;
+    }
+
+    .hand-card-name {
+        font-size: 8.5px;
+    }
+
+    .hand-card-cat {
+        display: none;
     }
 }

@@ -1,35 +1,77 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from './supabaseClient';
 import Avatar from './Avatar';
+import {
+    CARD_TYPES,
+    CATEGORY_META,
+    MAX_TONGS_DURABILITY,
+    normalizeGameState,
+    mapRoomPlayerToPlayer,
+    getNextAlivePlayerId,
+    shuffleCards
+} from './alchyvalkaModel';
 import './GameBoard.css';
 
-export default function GameBoard({ roomCode, roomName, user, isHost, players: initialPlayers = [], onLeaveRoom, onResetToLobby, showToast }) {
-    // Seznam hráčů v místnosti (udržovaný v reálném čase)
-    const [players, setPlayers] = useState(initialPlayers);
+// Čistá SVG ikona Dřevěných kleští
+function TongsIcon({ size = 14 }) {
+    return (
+        <svg
+            width={size}
+            height={size}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+        >
+            <path d="M7 3l4.5 9.5L8 21" />
+            <path d="M17 3l-4.5 9.5L16 21" />
+            <circle cx="12" cy="12" r="2" />
+        </svg>
+    );
+}
+
+export default function GameBoard({
+    roomCode,
+    roomName,
+    user,
+    isHost,
+    players: initialPlayers = [],
+    onLeaveRoom,
+    onResetToLobby,
+    showToast
+}) {
+    // Surové DB záznamy hráčů z tabulky room_players
+    const [rawPlayers, setRawPlayers] = useState(initialPlayers);
+
+    // Strukturovaný stav hry (cauldronQueue, discardPile, currentPlayerId, direction, drawsRemaining, tongsByPlayer)
+    const [gameState, setGameState] = useState(() =>
+        normalizeGameState(null, null, initialPlayers)
+    );
 
     // Kdo je zrovna na tahu (ID hráče z rooms.current_turn_player_id)
     const [currentTurnPlayerId, setCurrentTurnPlayerId] = useState(null);
 
-    // Aktuální balíček karet (pole 'safe' a 'killer' z rooms.deck)
-    const [deck, setDeck] = useState([]);
-
     // Stav hry: 'waiting' | 'playing' | 'finished' (z rooms.game_status)
     const [gameStatus, setGameStatus] = useState('playing');
 
-    // Příznak probíhajícího lízání (zabraňuje vícenásobnému kliknutí)
+    // Příznak probíhajícího lízání z kotle (zabraňuje vícenásobnému kliknutí)
     const [isDrawing, setIsDrawing] = useState(false);
 
-    // Stav otočení karty: null | { card: 'safe' | 'killer', isFlipped: boolean }
-    const [flippedCard, setFlippedCard] = useState(null);
-
-    // Příznak postupného zmizení otočené karty z balíčku (opacity: 0, transition: opacity 0.25s)
-    const [isCardFading, setIsCardFading] = useState(false);
+    // Právě vytažená karta z kotle pro vizuální náhled: null | { card, outcome, isVisible }
+    const [drawnReveal, setDrawnReveal] = useState(null);
 
     // Index nově přidané karty v ruce pro animaci dosednutí (@keyframes cardSettle)
     const [settlingCardIndex, setSettlingCardIndex] = useState(null);
 
     // Příznak úvodní animace rozdání 5 karet
     const [isDealingAnimation, setIsDealingAnimation] = useState(true);
+
+    // Mobilní landscape nápověda (možno zavřít nebo přepnout do fullscreen)
+    const [dismissedPortraitHint, setDismissedPortraitHint] = useState(false);
+    const [isFullscreen, setIsFullscreen] = useState(false);
 
     // Sledování odpojených hráčů a jejich zbývajícího času { [playerId]: seconds }
     const [disconnectedPlayers, setDisconnectedPlayers] = useState({});
@@ -59,14 +101,6 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
             console.log(`[Toast ${type}]:`, msg);
         }
     }, [showToast]);
-
-    // Spuštění 3D otočení karty
-    const triggerCardFlip = useCallback((cardType) => {
-        setFlippedCard({ card: cardType, isFlipped: false });
-        setTimeout(() => {
-            setFlippedCard({ card: cardType, isFlipped: true });
-        }, 20);
-    }, []);
 
     // Stabilní reference pro callbacky a hodnoty uvnitř Realtime listenerů
     const userRef = useRef(user);
@@ -99,43 +133,32 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
         notifyRef.current = notify;
     }, [notify]);
 
-    const triggerCardFlipRef = useRef(triggerCardFlip);
+    const playersRef = useRef(rawPlayers);
     useEffect(() => {
-        triggerCardFlipRef.current = triggerCardFlip;
-    }, [triggerCardFlip]);
-
-    const playersRef = useRef(players);
-    useEffect(() => {
-        playersRef.current = players;
-    }, [players]);
+        playersRef.current = rawPlayers;
+    }, [rawPlayers]);
 
     const currentTurnPlayerIdRef = useRef(null);
     useEffect(() => {
         currentTurnPlayerIdRef.current = currentTurnPlayerId;
     }, [currentTurnPlayerId]);
 
-    // Obsluha animace otočení karty pro soupeře
-    const handleOpponentCardFlip = useCallback((cardType) => {
-        triggerCardFlip(cardType);
-        if (cardType === 'safe') {
+    // Zobrazení náhledu karty vytažené z kotle (lokálně i pro soupeře)
+    const showDrawnReveal = useCallback((card, outcome = 'drawn') => {
+        const duration = card?.type === CARD_TYPES.PHILOSOPHER_STONE ? 1500 : 750;
+        setDrawnReveal({ card, outcome, isVisible: true });
+        setTimeout(() => {
+            setDrawnReveal((prev) => (prev ? { ...prev, isVisible: false } : null));
             setTimeout(() => {
-                setIsCardFading(true);
-                setTimeout(() => {
-                    setFlippedCard(null);
-                    setIsCardFading(false);
-                }, 250);
-            }, 400);
-        } else {
-            setTimeout(() => {
-                setFlippedCard(null);
-            }, 1700);
-        }
-    }, [triggerCardFlip]);
+                setDrawnReveal(null);
+            }, 220);
+        }, duration);
+    }, []);
 
-    const handleOpponentCardFlipRef = useRef(handleOpponentCardFlip);
+    const showDrawnRevealRef = useRef(showDrawnReveal);
     useEffect(() => {
-        handleOpponentCardFlipRef.current = handleOpponentCardFlip;
-    }, [handleOpponentCardFlip]);
+        showDrawnRevealRef.current = showDrawnReveal;
+    }, [showDrawnReveal]);
 
     // Úvodní animace rozdání 5 karet při startu hry
     useEffect(() => {
@@ -148,6 +171,34 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
         }
     }, [gameStatus]);
 
+    // Sledování stavu Fullscreen API
+    useEffect(() => {
+        const handleFsChange = () => {
+            setIsFullscreen(Boolean(document.fullscreenElement));
+        };
+        document.addEventListener('fullscreenchange', handleFsChange);
+        return () => document.removeEventListener('fullscreenchange', handleFsChange);
+    }, []);
+
+    const handleToggleFullscreenLandscape = async () => {
+        try {
+            if (!document.fullscreenElement) {
+                await document.documentElement.requestFullscreen?.();
+                if (window.screen?.orientation?.lock) {
+                    try {
+                        await window.screen.orientation.lock('landscape');
+                    } catch {
+                        // Některé prohlížeče zamčení orientace nepovolí
+                    }
+                }
+            } else {
+                await document.exitFullscreen?.();
+            }
+        } catch (err) {
+            console.warn('Fullscreen přepnutí nebylo povoleno:', err);
+        }
+    };
+
     // =========================================================
     // 1. SUPABASE REALTIME: PRESENCE, BROADCAST & POSTGRES CHANGES
     // =========================================================
@@ -156,7 +207,7 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
 
         let isCancelled = false;
 
-        // Načtení dat místnosti (balíček, stav hry, kdo je na tahu)
+        // Načtení dat místnosti (cauldronQueue / GameState, stav hry, kdo je na tahu)
         const fetchRoomData = async () => {
             try {
                 const activeRoom = roomCodeRef.current || roomCode;
@@ -167,14 +218,15 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
                     .maybeSingle();
 
                 if (!isCancelled && !error && data) {
-                    if (data.current_turn_player_id !== undefined && data.current_turn_player_id !== null) {
-                        const newTurnId = Number(data.current_turn_player_id);
-                        setCurrentTurnPlayerId(newTurnId);
-                        prevTurnPlayerIdRef.current = newTurnId;
+                    const turnId =
+                        data.current_turn_player_id !== undefined && data.current_turn_player_id !== null
+                            ? Number(data.current_turn_player_id)
+                            : null;
+                    if (turnId !== null) {
+                        setCurrentTurnPlayerId(turnId);
+                        prevTurnPlayerIdRef.current = turnId;
                     }
-                    if (Array.isArray(data.deck)) {
-                        setDeck(data.deck);
-                    }
+                    setGameState(normalizeGameState(data.deck, turnId, playersRef.current));
                     if (data.game_status) {
                         setGameStatus(data.game_status);
                     }
@@ -184,7 +236,7 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
             }
         };
 
-        // Načtení aktuálních hráčů z tabulky room_players (včetně is_dead)
+        // Načtení aktuálních hráčů z tabulky room_players
         const fetchPlayers = async () => {
             try {
                 const activeRoom = roomCodeRef.current || roomCode;
@@ -207,7 +259,7 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
 
                 if (!isCancelled && !error && data) {
                     playersRef.current = data;
-                    setPlayers(data);
+                    setRawPlayers(data);
 
                     const me = data.find((p) => Number(p.player_id) === Number(userRef.current?.id));
                     if (me) {
@@ -263,10 +315,10 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
         channelRef.current = channel;
 
         channel
-            // A) Broadcast: Otočení karty v reálném čase pro soupeře
-            .on('broadcast', { event: 'card_flip' }, ({ payload }) => {
+            // A) Broadcast: Vytažení karty z magického kotle v reálném čase pro soupeře
+            .on('broadcast', { event: 'cauldron_draw' }, ({ payload }) => {
                 if (payload?.card) {
-                    handleOpponentCardFlipRef.current?.(payload.card);
+                    showDrawnRevealRef.current?.(payload.card, payload.outcome);
                 }
             })
 
@@ -390,19 +442,12 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
                         });
                     }
 
-                    const target = playersRef.current.find((p) => {
-                        if (payload.old?.id && p.id === payload.old.id) return true;
-                        if (playerIdKey && String(p.player_id) === playerIdKey) return true;
-                        return false;
-                    });
-
                     playersRef.current = playersRef.current.filter((p) => {
                         if (payload.old?.id && p.id === payload.old.id) return false;
                         if (playerIdKey && String(p.player_id) === playerIdKey) return false;
                         return true;
                     });
-                    setPlayers([...playersRef.current]);
-
+                    setRawPlayers([...playersRef.current]);
                     fetchPlayers();
                 }
             )
@@ -431,7 +476,7 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
                 }
             )
 
-            // E) Realtime Postgres Changes: změny v tabulce rooms (deck, current_turn_player_id, game_status)
+            // E) Realtime Postgres Changes: změny v tabulce rooms (deck/GameState, current_turn_player_id, game_status)
             .on(
                 'postgres_changes',
                 {
@@ -442,21 +487,25 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
                 },
                 (payload) => {
                     if (payload.new) {
-                        if (payload.new.current_turn_player_id !== undefined && payload.new.current_turn_player_id !== null) {
-                            const newTurnId = Number(payload.new.current_turn_player_id);
-                            setCurrentTurnPlayerId(newTurnId);
+                        const nextTurnId =
+                            payload.new.current_turn_player_id !== undefined && payload.new.current_turn_player_id !== null
+                                ? Number(payload.new.current_turn_player_id)
+                                : currentTurnPlayerIdRef.current;
 
-                            // Notifikace, pokud tah právě přešel na mě
+                        if (payload.new.current_turn_player_id !== undefined && payload.new.current_turn_player_id !== null) {
+                            setCurrentTurnPlayerId(nextTurnId);
+
                             const myId = Number(userRef.current?.id);
-                            if (newTurnId === myId && prevTurnPlayerIdRef.current !== myId) {
+                            if (nextTurnId === myId && prevTurnPlayerIdRef.current !== myId) {
                                 notifyRef.current?.('Jsi na tahu!', 'info');
                             }
-                            prevTurnPlayerIdRef.current = newTurnId;
-                            setFlippedCard(null);
+                            prevTurnPlayerIdRef.current = nextTurnId;
                         }
-                        if (Array.isArray(payload.new.deck)) {
-                            setDeck(payload.new.deck);
+
+                        if (payload.new.deck !== undefined) {
+                            setGameState(normalizeGameState(payload.new.deck, nextTurnId, playersRef.current));
                         }
+
                         if (payload.new.game_status) {
                             setGameStatus(payload.new.game_status);
                         }
@@ -504,21 +553,26 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
     }, [roomCode, user?.id]);
 
     // =========================================================
-    // ODVOZENÉ STAVY PRO UI A RELATIVNÍ ROZMÍSTĚNÍ U STOLU (UNO STYL)
+    // ODVOZENÉ ENTITY (Player[], GameState) A ROZMÍSTĚNÍ U STOLU
     // =========================================================
-    const approvedPlayers = players.filter((p) => p.status === 'approved' || !p.status);
-    const myPlayer = approvedPlayers.find((p) => Number(p.player_id) === Number(user.id))
-        || players.find((p) => Number(p.player_id) === Number(user.id));
-    const myHand = Array.isArray(myPlayer?.hand) ? myPlayer.hand : [];
-    const isMeDead = Boolean(myPlayer?.is_dead);
-    const isMyTurn = currentTurnPlayerId !== null && Number(currentTurnPlayerId) === Number(user.id);
-    const alivePlayers = approvedPlayers.filter((p) => !p.is_dead);
+    const approvedRawPlayers = rawPlayers.filter((p) => p.status === 'approved' || !p.status);
+    const mappedPlayers = approvedRawPlayers.map((p) => mapRoomPlayerToPlayer(p, gameState));
 
-    // Přeskládání hráčů relativně vůči lokálnímu hráči (lokální hráč je vždy dole, ostatní po směru hodinových ručiček)
-    const myIndex = approvedPlayers.findIndex((p) => Number(p.player_id) === Number(user.id));
+    const myIdStr = String(user.id);
+    const myPlayer = mappedPlayers.find((p) => p.id === myIdStr)
+        || mapRoomPlayerToPlayer({ player_id: user.id, uzivatele: { prezdivka: user.prezdivka }, is_host: isHost, hand: [] }, gameState);
+
+    const myHand = myPlayer.hand;
+    const isMeAlive = myPlayer.isAlive;
+    const myTongsDurability = myPlayer.tongsDurability;
+    const isMyTurn = currentTurnPlayerId !== null && String(currentTurnPlayerId) === myIdStr;
+    const alivePlayers = mappedPlayers.filter((p) => p.isAlive);
+
+    // Přeskládání hráčů relativně vůči lokálnímu hráči (lokální hráč je vždy dole)
+    const myIndex = mappedPlayers.findIndex((p) => p.id === myIdStr);
     const opponents = myIndex >= 0
-        ? [...approvedPlayers.slice(myIndex + 1), ...approvedPlayers.slice(0, myIndex)]
-        : approvedPlayers.filter((p) => Number(p.player_id) !== Number(user.id));
+        ? [...mappedPlayers.slice(myIndex + 1), ...mappedPlayers.slice(0, myIndex)]
+        : mappedPlayers.filter((p) => p.id !== myIdStr);
 
     // Rozmístění soupeřů kolem stolu (2 hráči: nahoře | 3 hráči: vlevo, vpravo | 4 hráči: vlevo, nahoře, vpravo)
     let leftOpponent = null;
@@ -537,28 +591,25 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
     }
 
     // Kdo je zrovna na tahu podle jména
-    const currentTurnPlayer = players.find((p) => Number(p.player_id) === Number(currentTurnPlayerId));
-    const currentTurnPlayerName = currentTurnPlayer?.uzivatele?.prezdivka || 'Soupeř';
+    const currentTurnPlayer = mappedPlayers.find((p) => p.id === String(currentTurnPlayerId));
+    const currentTurnPlayerName = currentTurnPlayer?.name || 'Soupeř';
 
-    // Určení vítěze (jediný hráč v room_players, který má is_dead === false)
+    // Určení vítěze (jediný přeživší hráč)
     const winnerPlayer = alivePlayers.length === 1 ? alivePlayers[0] : (alivePlayers[0] || null);
-    const winnerName = winnerPlayer?.uzivatele?.prezdivka || 'Přeživší alchymista';
-    const isMeWinner = winnerPlayer && Number(winnerPlayer.player_id) === Number(user.id);
+    const winnerName = winnerPlayer?.name || 'Přeživší alchymista';
 
     // =========================================================
-    // HERNÍ LOGIKA: LÍZNUTÍ A OTOČENÍ KARTY (CARD FLIP)
+    // FÁZE 1: ZÁKLADNÍ HERNÍ SMYČKA (DOBÍRÁNÍ Z MAGICKÉHO KOTLE)
     // =========================================================
-    const handleDrawCard = async () => {
-        // Kontrola oprávnění: pouze hráč na tahu, nesmí být mrtev, hra nesmí být u konce, nesmí probíhat lízání
-        if (!isMyTurn || isMeDead || gameStatus !== 'playing' || isDrawing || flippedCard) {
+    const handleDrawFromCauldron = async () => {
+        if (!isMyTurn || !isMeAlive || gameStatus !== 'playing' || isDrawing || drawnReveal) {
             return;
         }
 
-        // a) Zablokuj další klikání, aby nešlo líznout vícekrát za sebou
         setIsDrawing(true);
 
         try {
-            // Stáhni aktuální deck z tabulky rooms
+            // 1. Načteme nejnovější stav místnosti z DB
             const { data: roomData, error: fetchErr } = await supabase
                 .from('rooms')
                 .select('*')
@@ -566,195 +617,180 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
                 .single();
 
             if (fetchErr || !roomData) {
-                notify('Chyba při stahování balíčku: ' + (fetchErr?.message || 'Nenalezena místnost'), 'error');
+                notify('Chyba při komunikaci s Magickým kotlem: ' + (fetchErr?.message || 'Nenalezena místnost'), 'error');
                 setIsDrawing(false);
                 return;
             }
 
-            const currentDeck = Array.isArray(roomData.deck) ? [...roomData.deck] : [];
-            if (currentDeck.length === 0) {
-                notify('Balíček karet je prázdný!', 'info');
+            // Načteme i aktuální seznam hráčů pro přesné určení dalšího tahu
+            let { data: latestRawPlayers, error: playersErr } = await supabase
+                .from('room_players')
+                .select('*, uzivatele(prezdivka)')
+                .eq('room_code', roomCode)
+                .order('joined_at', { ascending: true });
+
+            if (playersErr) {
+                const fallback = await supabase
+                    .from('room_players')
+                    .select('*')
+                    .eq('room_code', roomCode)
+                    .order('joined_at', { ascending: true });
+                latestRawPlayers = fallback.data;
+            }
+
+            const currentRawPlayers = latestRawPlayers || rawPlayers;
+            const latestGameState = normalizeGameState(roomData.deck, roomData.current_turn_player_id, currentRawPlayers);
+
+            const currentQueue = [...latestGameState.cauldronQueue];
+            if (currentQueue.length === 0) {
+                notify('Společný magický kotel je prázdný!', 'info');
                 setIsDrawing(false);
                 return;
             }
 
-            // Vezmi první kartu (index 0) a odstraň ji z pole
-            const drawnCard = currentDeck.shift();
+            // 2. Odebereme první kartu z cauldronQueue
+            const drawnCard = currentQueue.shift();
 
-            // b) Spusť animaci otočení vrchní karty:
-            // 1. Broadcast pro soupeře v místnosti
+            const updatedTongsByPlayer = { ...latestGameState.tongsByPlayer };
+            const myLatestRaw = currentRawPlayers.find((p) => String(p.player_id) === myIdStr);
+            const currentHand = Array.isArray(myLatestRaw?.hand)
+                ? mapRoomPlayerToPlayer(myLatestRaw, latestGameState).hand
+                : myHand;
+
+            let updatedHand = [...currentHand];
+            let nextIsAlive = true;
+            let nextQueue = [...currentQueue];
+            let outcome = 'drawn';
+
+            if (drawnCard.type === CARD_TYPES.PHILOSOPHER_STONE) {
+                const currentTongs = updatedTongsByPlayer[myIdStr] ?? 1;
+
+                if (currentTongs > 0) {
+                    // Hráč má kleště -> odečte se 1 durability a Kámen mudrců se zamíchá zpět do fronty kotle
+                    updatedTongsByPlayer[myIdStr] = currentTongs - 1;
+                    nextQueue = shuffleCards([...currentQueue, drawnCard]);
+                    outcome = 'saved_by_tongs';
+                    notify(`Dřevěné kleště tě zachránily (${currentTongs - 1}/${MAX_TONGS_DURABILITY})! Kámen mudrců se vrátil do kotle.`, 'info');
+                } else {
+                    // Hráč nemá kleště (0) -> vyřazení ze hry a Kámen mudrců se odstraní ze hry
+                    nextIsAlive = false;
+                    outcome = 'eliminated';
+                    notify('Vytáhl jsi Kámen mudrců bez kleští! Jsi vyřazen ze hry.', 'error');
+                }
+            } else {
+                // INGREDIENT nebo POTION -> přidá se hráči do hand
+                updatedHand = [...currentHand, drawnCard];
+                outcome = 'added_to_hand';
+            }
+
+            // Vysíláme událost soupeřům a zobrazíme náhled vytažené karty
             if (channelRef.current) {
                 channelRef.current.send({
                     type: 'broadcast',
-                    event: 'card_flip',
+                    event: 'cauldron_draw',
                     payload: {
                         card: drawnCard,
+                        outcome,
                         playerId: Number(user.id)
                     }
                 });
             }
+            showDrawnReveal(drawnCard, outcome);
 
-            // 2. Lokální animace otočení
-            triggerCardFlip(drawnCard);
+            // Krátká pauza pro čitelnost vytažené karty před uložením/dosednutím
+            await new Promise((resolve) =>
+                setTimeout(resolve, drawnCard.type === CARD_TYPES.PHILOSOPHER_STONE ? 1100 : 450)
+            );
 
-            // c) Vyhodnocení typu karty
-            if (drawnCard === 'killer') {
-                // b) Pokud je karta 'killer' (💀): Zůstane otočená na balíčku, nepřesouvá se do ruky a po 1500 ms se hra ukončí jako dosud.
-                await new Promise((resolve) => setTimeout(resolve, 1500));
-
-                await supabase
-                    .from('room_players')
-                    .update({ is_dead: true })
-                    .eq('room_code', roomCode)
-                    .eq('player_id', Number(user.id));
-
-                await supabase
-                    .from('rooms')
-                    .update({
-                        deck: currentDeck,
-                        game_status: 'finished'
-                    })
-                    .eq('room_code', roomCode);
-
-                setDeck(currentDeck);
-                setGameStatus('finished');
-                setPlayers((prev) =>
-                    prev.map((p) =>
-                        Number(p.player_id) === Number(user.id) ? { ...p, is_dead: true } : p
-                    )
-                );
-
-                // Aktualizace statistik v tabulce uzivatele pro všechny schválené hráče
-                try {
-                    const currentApproved = playersRef.current.filter((p) => p.status === 'approved');
-                    const approvedUserIds = currentApproved.map((p) => Number(p.player_id)).filter(Boolean);
-
-                    if (approvedUserIds.length > 0) {
-                        const { data: dbUsers, error: usersErr } = await supabase
-                            .from('uzivatele')
-                            .select('id, games_played, games_won, skulls_drawn')
-                            .in('id', approvedUserIds);
-
-                        if (!usersErr && Array.isArray(dbUsers)) {
-                            // Přeživší vítěz (hráč s is_dead === false a není to ten, kdo právě vytáhl killer)
-                            const survivors = currentApproved.filter(
-                                (p) => Number(p.player_id) !== Number(user.id) && !p.is_dead
-                            );
-                            const winnerId = survivors.length === 1 ? Number(survivors[0].player_id) : null;
-                            const deadId = Number(user.id);
-
-                            for (const u of dbUsers) {
-                                const uId = Number(u.id);
-                                const isSkullDrawer = uId === deadId;
-                                const isWinner = winnerId && uId === winnerId;
-
-                                await supabase
-                                    .from('uzivatele')
-                                    .update({
-                                        games_played: (Number(u.games_played) || 0) + 1,
-                                        skulls_drawn: (Number(u.skulls_drawn) || 0) + (isSkullDrawer ? 1 : 0),
-                                        games_won: (Number(u.games_won) || 0) + (isWinner ? 1 : 0)
-                                    })
-                                    .eq('id', uId);
-                            }
-                        }
-                    }
-                } catch (statsErr) {
-                    console.error('Chyba při aktualizaci statistik po skončení hry:', statsErr);
-                }
-            } else {
-                // c) Pokud je karta 'safe' (prázdná):
-                // Po otočení počkej cca 400 ms:
-                await new Promise((resolve) => setTimeout(resolve, 400));
-
-                // Poté kartu na balíčku plynule nech zmizet (opacity: 0, transition: opacity 0.25s ease)
-                setIsCardFading(true);
-                await new Promise((resolve) => setTimeout(resolve, 250));
-
-                // Vyčisti kartu z balíčku
-                setFlippedCard(null);
-                setIsCardFading(false);
-
-                // d) Ihned poté přidej novou kartu do ruky hráče s animací dosednutí (@keyframes cardSettle)
-                const currentHand = Array.isArray(myPlayer?.hand) ? myPlayer.hand : [];
-                const updatedHand = [...currentHand, 'safe'];
-
-                // Nastav index nově dosedající karty pro CSS animaci
+            // Pokud karta přešla do ruky, spustíme animaci dosednutí
+            if (outcome === 'added_to_hand') {
                 setSettlingCardIndex(currentHand.length);
                 setTimeout(() => {
                     setSettlingCardIndex(null);
                 }, 400);
+            }
 
-                // Okamžitě aktualizuj ruku v lokálním stavu
-                setPlayers((prev) =>
-                    prev.map((p) =>
-                        Number(p.player_id) === Number(user.id) ? { ...p, hand: updatedHand } : p
-                    )
+            // 3. Aktualizujeme stav hráče (hand / is_dead) v tabulce room_players
+            const playerUpdatePayload = nextIsAlive
+                ? { hand: updatedHand }
+                : { is_dead: true };
+
+            const { error: playerUpdateErr } = await supabase
+                .from('room_players')
+                .update(playerUpdatePayload)
+                .eq('room_code', roomCode)
+                .eq('player_id', Number(user.id));
+
+            if (playerUpdateErr) {
+                console.error('Chyba při aktualizaci hráče v room_players:', playerUpdateErr);
+            }
+
+            // Připravíme aktualizovaný seznam hráčů pro vyhodnocení konce hry / dalšího tahu
+            const updatedRawPlayers = currentRawPlayers.map((p) =>
+                String(p.player_id) === myIdStr
+                    ? { ...p, hand: updatedHand, is_dead: !nextIsAlive }
+                    : p
+            );
+            const updatedMappedPlayers = updatedRawPlayers
+                .filter((p) => p.status === 'approved' || !p.status)
+                .map((p) => mapRoomPlayerToPlayer(p, { ...latestGameState, tongsByPlayer: updatedTongsByPlayer }));
+
+            const remainingAlive = updatedMappedPlayers.filter((p) => p.isAlive);
+            const isGameFinished = !nextIsAlive && remainingAlive.length <= 1;
+
+            // 4. Snížení drawsRemaining; při 0 (nebo vyřazení hráče) posun tahu podle direction a reset na 1
+            let nextDrawsRemaining = nextIsAlive ? Math.max(0, latestGameState.drawsRemaining - 1) : 0;
+            let nextPlayerIdStr = myIdStr;
+
+            if (!isGameFinished && nextDrawsRemaining === 0) {
+                nextPlayerIdStr = getNextAlivePlayerId(
+                    updatedMappedPlayers,
+                    myIdStr,
+                    latestGameState.direction
                 );
+                nextDrawsRemaining = 1;
+            }
 
-                // Načti aktuální schválené hráče a urči dalšího hráče na tahu
-                let { data: latestPlayers, error: playersErr } = await supabase
-                    .from('room_players')
-                    .select('*, uzivatele(prezdivka)')
-                    .eq('room_code', roomCode)
-                    .order('joined_at', { ascending: true });
+            const nextGameState = {
+                cauldronQueue: nextQueue,
+                discardPile: latestGameState.discardPile,
+                currentPlayerId: nextPlayerIdStr,
+                direction: latestGameState.direction,
+                drawsRemaining: nextDrawsRemaining,
+                tongsByPlayer: updatedTongsByPlayer
+            };
 
-                if (playersErr) {
-                    console.warn('Líznutí fetch latestPlayers join selhal, zkouším čistý select:', playersErr);
-                    const fallback = await supabase
-                        .from('room_players')
-                        .select('*')
-                        .eq('room_code', roomCode)
-                        .order('joined_at', { ascending: true });
-                    latestPlayers = fallback.data;
-                }
+            const nextTurnNumber = Number(nextPlayerIdStr);
 
-                const playerList = latestPlayers || playersRef.current;
-                const eligible = playerList.filter((p) => p.status === 'approved' && !p.is_dead);
+            const roomUpdatePayload = {
+                deck: nextGameState,
+                current_turn_player_id: nextTurnNumber,
+                ...(isGameFinished ? { game_status: 'finished', status: 'finished' } : {})
+            };
 
-                let nextPlayerId = Number(user.id);
-                if (eligible.length > 0) {
-                    const currentIndex = eligible.findIndex(
-                        (p) => Number(p.player_id) === Number(user.id)
-                    );
-                    const nextIndex = currentIndex >= 0 ? (currentIndex + 1) % eligible.length : 0;
-                    const nextPlayer = eligible[nextIndex];
-                    nextPlayerId = Number(nextPlayer.player_id);
-                }
+            const { error: roomUpdateErr } = await supabase
+                .from('rooms')
+                .update(roomUpdatePayload)
+                .eq('room_code', roomCode);
 
-                // Ulož aktualizovanou ruku a nový tah do Supabase
-                const { error: handErr } = await supabase
-                    .from('room_players')
-                    .update({ hand: updatedHand })
-                    .eq('room_code', roomCode)
-                    .eq('player_id', Number(user.id));
+            if (roomUpdateErr) {
+                console.error('Chyba při aktualizaci rooms:', roomUpdateErr);
+            }
 
-                if (handErr) {
-                    console.error('Chyba při aktualizaci ruky hráče:', handErr);
-                }
+            // Lokální aktualizace React stavů
+            playersRef.current = updatedRawPlayers;
+            setRawPlayers(updatedRawPlayers);
+            setGameState(nextGameState);
+            setCurrentTurnPlayerId(nextTurnNumber);
+            currentTurnPlayerIdRef.current = nextTurnNumber;
 
-                const { error: roomErr } = await supabase
-                    .from('rooms')
-                    .update({
-                        deck: currentDeck,
-                        current_turn_player_id: nextPlayerId
-                    })
-                    .eq('room_code', roomCode);
-
-                if (roomErr) {
-                    console.error('Chyba při aktualizaci tahu v místnosti:', roomErr);
-                }
-
-                setDeck(currentDeck);
-                setCurrentTurnPlayerId(nextPlayerId);
-                currentTurnPlayerIdRef.current = nextPlayerId;
+            if (isGameFinished) {
+                setGameStatus('finished');
             }
         } catch (err) {
-            console.error('Chyba při lízání karty:', err);
-            notify('Chyba při lízání karty: ' + err.message, 'error');
+            console.error('Chyba při dobírání z Magického kotle:', err);
+            notify('Chyba při dobírání z Magického kotle: ' + err.message, 'error');
         } finally {
-            setFlippedCard(null);
-            setIsCardFading(false);
             setIsDrawing(false);
         }
     };
@@ -765,7 +801,6 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
     const handleResetToLobby = async () => {
         if (!isHostRef.current) return;
         try {
-            // 1. V tabulce room_players nastav všem hráčům v místnosti is_dead: false a vyprázdni jim ruku (hand: [])
             await supabase
                 .from('room_players')
                 .update({
@@ -774,7 +809,6 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
                 })
                 .eq('room_code', roomCode);
 
-            // 2. V tabulce rooms nastav stav game_status: 'waiting', status: 'waiting' a vyprázdni balíček (deck: [])
             const { error } = await supabase
                 .from('rooms')
                 .update({
@@ -789,8 +823,8 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
                 notify('Chyba: ' + error.message, 'error');
             } else {
                 setGameStatus('waiting');
-                setDeck([]);
-                setFlippedCard(null);
+                setGameState(normalizeGameState([], null, rawPlayers));
+                setDrawnReveal(null);
                 if (onResetToLobbyRef.current) {
                     onResetToLobbyRef.current();
                 }
@@ -801,45 +835,80 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
         }
     };
 
-    // Vykreslení jednoho protihráče na příslušném okraji stolu (left | top | right)
-    const renderOpponentSeat = (opp, position) => {
-        if (!opp) return null;
-        const oppName = opp.uzivatele?.prezdivka || 'Soupeř';
-        const isOppTurn = Number(opp.player_id) === Number(currentTurnPlayerId);
-        const isOppDead = Boolean(opp.is_dead);
-        const isDisconnected = disconnectedPlayers[opp.player_id] !== undefined;
-        const remainingSeconds = disconnectedPlayers[opp.player_id];
-        const oppHandCount = Array.isArray(opp.hand) ? opp.hand.length : 0;
+    // Vykreslení jedné karty v ruce majitele (lícem nahoru)
+    const renderMyCard = (card, idx) => {
+        const isSettling = settlingCardIndex === idx;
+        const isPotion = card.type === CARD_TYPES.POTION;
+        const isStone = card.type === CARD_TYPES.PHILOSOPHER_STONE;
+        const catMeta = card.category ? CATEGORY_META[card.category] : null;
+        const icon = isPotion ? '🧪' : (isStone ? '💎' : (catMeta?.icon || '🌿'));
+        const subLabel = isPotion ? 'Lektvar' : (isStone ? 'Kámen' : (catMeta?.label || 'Surovina'));
+        const catClass = card.category ? `cat-${card.category.toLowerCase()}` : (isPotion ? 'cat-potion' : 'cat-stone');
 
         return (
             <div
-                key={opp.id || opp.player_id}
-                className={`opponent-seat seat-${position}`}
-                aria-label={`Soupeř ${oppName}`}
+                key={card.id || idx}
+                className={`my-hand-card ${catClass} ${isDealingAnimation ? 'deal-fly-in' : ''} ${isSettling ? 'card-settle' : ''}`}
+                style={{
+                    animationDelay: isDealingAnimation ? `${idx * 180}ms` : undefined,
+                    zIndex: idx + 1
+                }}
+                title={`${card.name} (${subLabel})`}
             >
-                {/* Vějíř / řada karet protihráče otočených rubem nahoru */}
+                <div className="hand-card-inner">
+                    <span className="hand-card-icon">{icon}</span>
+                    <span className="hand-card-name">{card.name}</span>
+                    <span className="hand-card-cat">{subLabel}</span>
+                </div>
+            </div>
+        );
+    };
+
+    // Vykreslení jednoho protihráče na příslušném okraji stolu (left | top | right)
+    const renderOpponentSeat = (opp, position) => {
+        if (!opp) return null;
+        const isOppTurn = opp.id === String(currentTurnPlayerId);
+        const isOppDead = !opp.isAlive;
+        const isDisconnected = disconnectedPlayers[opp.id] !== undefined;
+        const remainingSeconds = disconnectedPlayers[opp.id];
+        const oppHand = Array.isArray(opp.hand) ? opp.hand : [];
+        const oppHandCount = oppHand.length;
+        const tongsClass = opp.tongsDurability === 0 ? 'is-empty' : (opp.tongsDurability >= MAX_TONGS_DURABILITY ? 'is-full' : 'is-mid');
+
+        return (
+            <div
+                key={opp.id}
+                className={`opponent-seat seat-${position}`}
+                aria-label={`Soupeř ${opp.name}`}
+            >
+                {/* Vějíř / řada karet protihráče otočených rubem nahoru (lektvar má na rubu malou baňku) */}
                 <div
                     className={`opponent-cards-fan is-${position} ${isOppDead ? 'is-dead' : ''}`}
                     style={{
                         '--card-count': oppHandCount,
                         '--card-steps': Math.max(1, oppHandCount - 1)
                     }}
-                    title={`${oppName}: ${oppHandCount} ${oppHandCount === 1 ? 'karta' : (oppHandCount >= 2 && oppHandCount <= 4 ? 'karty' : 'karet')} v ruce`}
+                    title={`${opp.name}: ${oppHandCount} ${oppHandCount === 1 ? 'karta' : (oppHandCount >= 2 && oppHandCount <= 4 ? 'karty' : 'karet')} v ruce`}
                 >
-                    {Array.from({ length: oppHandCount }).map((_, cardIdx) => (
-                        <div
-                            key={cardIdx}
-                            className={`opponent-mini-card is-${position}`}
-                            style={{ zIndex: cardIdx + 1 }}
-                        >
-                            <div className="opponent-mini-card-inner">
-                                <span className="opponent-mini-sigil">✨</span>
+                    {oppHand.map((card, cardIdx) => {
+                        const isPotion = card?.type === CARD_TYPES.POTION;
+                        return (
+                            <div
+                                key={card?.id || cardIdx}
+                                className={`opponent-mini-card is-${position} ${isPotion ? 'has-potion' : ''}`}
+                                style={{ zIndex: cardIdx + 1 }}
+                            >
+                                <div className="opponent-mini-card-inner">
+                                    <span className="opponent-mini-sigil">
+                                        {isPotion ? '🧪' : '✨'}
+                                    </span>
+                                </div>
                             </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
 
-                {/* Profilový štítek protihráče */}
+                {/* Profilový štítek protihráče včetně indikátoru kleští */}
                 <div
                     className={`opponent-card ${isOppTurn && !isOppDead ? 'is-turn' : ''} ${isOppDead ? 'is-dead' : ''} ${isDisconnected ? 'is-disconnected' : ''}`}
                 >
@@ -849,19 +918,19 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
                                 <span className="turn-dot-pulse" title="Na tahu"></span>
                             )}
                             <Avatar
-                                avatarUrl={opp.uzivatele?.avatar_url}
-                                name={oppName}
-                                size={24}
+                                avatarUrl={opp.avatarUrl}
+                                name={opp.name}
+                                size={22}
                                 className="opponent-avatar"
                             />
                             <span className={`opponent-name ${isOppDead ? 'text-dead' : ''}`}>
-                                {opp.is_host ? '👑 ' : ''}
-                                {oppName}
+                                {opp.isHost ? '👑 ' : ''}
+                                {opp.name}
                             </span>
                         </div>
 
                         {isOppDead ? (
-                            <span className="opponent-dead-badge">💀 MRTEV</span>
+                            <span className="opponent-dead-badge">💀 VYŘAZEN</span>
                         ) : isDisconnected ? (
                             <span className="disconnect-countdown">
                                 Odpojen ({remainingSeconds}s)
@@ -870,49 +939,103 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
                     </div>
 
                     <div className="opponent-meta">
-                        <span className="opponent-hand-count">🂠 {oppHandCount} v ruce</span>
+                        <span className="opponent-hand-count" title="Počet karet v ruce">
+                            🂠 {oppHandCount}
+                        </span>
+                        <span
+                            className={`tongs-badge ${tongsClass}`}
+                            title={`Dřevěné kleště: ${opp.tongsDurability}/${MAX_TONGS_DURABILITY}`}
+                        >
+                            <TongsIcon size={12} />
+                            <span>{opp.tongsDurability}/{MAX_TONGS_DURABILITY}</span>
+                        </span>
                     </div>
                 </div>
             </div>
         );
     };
 
+    const queueCount = gameState.cauldronQueue.length;
+    const discardCount = gameState.discardPile.length;
+    const canDrawFromCauldron = isMyTurn && isMeAlive && gameStatus === 'playing' && !isDrawing && !drawnReveal && queueCount > 0;
+    const myTongsClass = myTongsDurability === 0 ? 'is-empty' : (myTongsDurability >= MAX_TONGS_DURABILITY ? 'is-full' : 'is-mid');
+
     return (
         <div className="gameboard-container">
-            {/* Horní lišta herní desky: vlevo hráč, vpravo čisté tlačítko Opustit hru */}
+            {/* Nápověda pro mobilní orientaci na výšku (neblokující, lze přepnout do fullscreen landscape nebo skrýt) */}
+            {!dismissedPortraitHint && (
+                <div className="mobile-portrait-hint" role="region" aria-label="Doporučení orientace na šířku">
+                    <span className="portrait-hint-text">📱 Pro nejlepší zážitek otoč mobil na šířku</span>
+                    <div className="portrait-hint-actions">
+                        <button
+                            type="button"
+                            onClick={handleToggleFullscreenLandscape}
+                            className="btn-portrait-fullscreen"
+                        >
+                            Na šířku
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setDismissedPortraitHint(true)}
+                            className="btn-portrait-dismiss"
+                            aria-label="Zavřít upozornění"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Horní lišta herní desky: stav tahu pro všechny hráče + ovládání */}
             <header className="gameboard-topbar">
                 <div className="topbar-user-badge">
                     <Avatar
                         avatarUrl={user.avatar_url}
                         name={user.prezdivka}
-                        size={28}
+                        size={26}
                         className="topbar-avatar"
                     />
-                    <span className="topbar-label">Alchymista:</span>
-                    <strong className={`topbar-player-name ${isMeDead ? 'text-dead' : ''}`}>
+                    <strong className={`topbar-player-name ${!isMeAlive ? 'text-dead' : ''}`}>
                         {user.prezdivka}
                     </strong>
-                    {isHost && <span className="badge-host-crown">👑 Správce</span>}
-                    {isMeDead ? (
-                        <span className="topbar-dead-badge">💀 MRTEV</span>
+                    {isHost && <span className="badge-host-crown">👑</span>}
+
+                    {!isMeAlive ? (
+                        <span className="topbar-dead-badge">💀 VYŘAZEN</span>
                     ) : isMyTurn ? (
                         <span className="topbar-turn-badge">
-                            <span className="turn-dot-pulse"></span> Na tahu
+                            <span className="turn-dot-pulse"></span> Jsi na tahu
+                            {gameState.drawsRemaining > 1 ? ` (${gameState.drawsRemaining}×)` : ''}
                         </span>
-                    ) : null}
+                    ) : (
+                        <span className="topbar-waiting-badge">
+                            Na tahu: <strong>{currentTurnPlayerName}</strong>
+                        </span>
+                    )}
                 </div>
 
-                <button
-                    type="button"
-                    onClick={onLeaveRoom}
-                    className="btn-topbar-leave"
-                    title="Opustit hru"
-                >
-                    Opustit hru
-                </button>
+                <div className="topbar-actions">
+                    <button
+                        type="button"
+                        onClick={handleToggleFullscreenLandscape}
+                        className="btn-topbar-fullscreen"
+                        title={isFullscreen ? 'Ukončit celou obrazovku' : 'Celá obrazovka na šířku'}
+                        aria-label="Přepnout celou obrazovku"
+                    >
+                        {isFullscreen ? '🗗' : '⛶'}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={onLeaveRoom}
+                        className="btn-topbar-leave"
+                        title="Opustit hru"
+                    >
+                        Opustit hru
+                    </button>
+                </div>
             </header>
 
-            {/* Hlavní rozvržení: Herní stůl přes celou šířku obrazovky (UNO styl) */}
+            {/* Hlavní rozvržení: Herní stůl v jednom 100dvh viewportu (UNO styl) */}
             <div className="gameboard-layout">
                 <main className={`gameboard-table players-count-${Math.min(4, opponents.length + 1)}`}>
                     {/* 1. Horní zóna: Horní soupeř (u 2 nebo 4 hráčů) */}
@@ -931,65 +1054,59 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
                         {renderOpponentSeat(leftOpponent, 'left')}
                     </section>
 
-                    {/* 3. Středová zóna: Balíček s 3D flip animací líznuté karty */}
-                    <section className="roulette-center-zone" aria-label="Balíček karet">
-                        <div className="roulette-frame">
-                            <div className="roulette-header">
-                                <span className="roulette-deck-count">
-                                    🂠 {deck.length} {deck.length === 1 ? 'karta' : (deck.length >= 2 && deck.length <= 4 ? 'karty' : 'karet')} v balíčku
-                                </span>
-                            </div>
-
-                            {/* Vizuál balíčku karet s 3D flip animací */}
-                            <div className="roulette-deck-display">
-                                <div className="card-flip-wrap">
-                                    {/* Spodní vrstvy balíčku pro fyzický efekt stohu karet */}
-                                    {deck.length > 2 && <div className="card-layer layer-back-2"></div>}
-                                    {deck.length > 1 && <div className="card-layer layer-back-1"></div>}
-
-                                    {/* a) Spodní vrstva (podklad balíčku): statická karta otočená rubem, dokud zbývá v balíčku více než 1 karta */}
-                                    {deck.length > 1 && (
-                                        <div className="card-static-base" aria-hidden="true">
-                                            <div className="card-side card-side-back">
-                                                <div className="card-sigil">✨</div>
-                                                <div className="card-label">TAJEMNÁ KARTA</div>
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* b) Vrchní vrstva (lízací karta): provádí 3D flip a fade-out */}
-                                    {deck.length > 0 && (
-                                        <div
-                                            key={deck.length}
-                                            className={`card-3d-flipper ${flippedCard?.isFlipped ? 'is-flipped' : ''} ${isCardFading ? 'is-fading' : ''} ${isMyTurn && !isMeDead && gameStatus !== 'finished' && !isDrawing && !flippedCard ? 'is-clickable' : 'not-clickable'}`}
-                                            onClick={isMyTurn && !isMeDead && gameStatus !== 'finished' && !isDrawing && !flippedCard ? handleDrawCard : undefined}
-                                            role={isMyTurn && !isMeDead && gameStatus !== 'finished' ? 'button' : undefined}
-                                            tabIndex={isMyTurn && !isMeDead && gameStatus !== 'finished' ? 0 : undefined}
-                                            title={isMyTurn && !isMeDead && gameStatus !== 'finished' && !flippedCard ? 'Klikni pro líznutí karty' : undefined}
-                                        >
-                                            {/* Zadní strana karty (rub: tajemná karta se sigilem) */}
-                                            <div className="card-side card-side-back">
-                                                <div className="card-sigil">✨</div>
-                                                <div className="card-label">TAJEMNÁ KARTA</div>
-                                            </div>
-
-                                            {/* Přední strana karty (líc: po otočení - prázdná pro safe, 💀 pro killer) */}
-                                            <div className={`card-side card-side-front ${flippedCard?.card === 'killer' ? 'is-killer' : 'is-safe'}`}>
-                                                {flippedCard?.card === 'killer' && (
-                                                    <div className="card-killer-skull" aria-label="Smrtící karta">
-                                                        💀
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-                                    )}
+                    {/* 3. Středová zóna: Společný magický kotel (+ náhled vytažené karty / odhazovací hromádka) */}
+                    <section className="cauldron-center-zone" aria-label="Společný magický kotel">
+                        <div className="cauldron-stage">
+                            <button
+                                type="button"
+                                className={`magic-cauldron-btn ${canDrawFromCauldron ? 'is-clickable' : 'not-clickable'} ${isDrawing ? 'is-bubbling' : ''}`}
+                                onClick={canDrawFromCauldron ? handleDrawFromCauldron : undefined}
+                                disabled={!canDrawFromCauldron}
+                                title={canDrawFromCauldron ? 'Klikni a dober si kartu z Magického kotle' : 'Společný magický kotel'}
+                            >
+                                <div className="cauldron-rim-glow"></div>
+                                <div className="cauldron-pot">
+                                    <span className="cauldron-emoji" aria-hidden="true">⚗️</span>
+                                    <span className="cauldron-queue-count" title="Zbývající položky ve frontě kotle">
+                                        {queueCount}
+                                    </span>
                                 </div>
-                            </div>
+                                <span className="cauldron-title">Magický kotel</span>
+                                <span className="cauldron-subtitle">
+                                    {canDrawFromCauldron ? 'Klikni pro dobrání' : `Ve frontě: ${queueCount}`}
+                                </span>
+                            </button>
 
-                            {/* Informační stavový řádek pouze pro smrtící kartu (žádné nápovědní texty) */}
-                            {flippedCard?.isFlipped && flippedCard.card === 'killer' && (
-                                <div className="roulette-status-info">
-                                    <p className="status-note dead">💀 Smrtící karta!</p>
+                            {discardCount > 0 && (
+                                <div className="discard-pile-chip" title="Odhazovací hromádka">
+                                    <span>Odhozeno: {discardCount}</span>
+                                </div>
+                            )}
+
+                            {/* Plovoucí náhled karty vytažené z kotle */}
+                            {drawnReveal && (
+                                <div
+                                    className={`cauldron-reveal-card ${drawnReveal.isVisible ? 'is-visible' : ''} ${
+                                        drawnReveal.card?.type === CARD_TYPES.PHILOSOPHER_STONE
+                                            ? (drawnReveal.outcome === 'eliminated' ? 'is-stone-fatal' : 'is-stone-saved')
+                                            : 'is-safe-draw'
+                                    }`}
+                                >
+                                    <span className="reveal-icon">
+                                        {drawnReveal.card?.type === CARD_TYPES.PHILOSOPHER_STONE
+                                            ? '💎'
+                                            : drawnReveal.card?.type === CARD_TYPES.POTION
+                                                ? '🧪'
+                                                : (CATEGORY_META[drawnReveal.card?.category]?.icon || '🌿')}
+                                    </span>
+                                    <span className="reveal-name">{drawnReveal.card?.name}</span>
+                                    <span className="reveal-outcome">
+                                        {drawnReveal.outcome === 'saved_by_tongs'
+                                            ? '🛡️ Zachráněn kleštěmi!'
+                                            : drawnReveal.outcome === 'eliminated'
+                                                ? '💀 Bez kleští – vyřazen!'
+                                                : 'Přidáno do ruky'}
+                                    </span>
                                 </div>
                             )}
                         </div>
@@ -1000,54 +1117,29 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
                         {renderOpponentSeat(rightOpponent, 'right')}
                     </section>
 
-                    {/* 5. Spodní zóna: Moje ruka a profil hráče */}
-                    <section className="my-zone" aria-label="Moje ruka a profil">
-                        {/* Ruka hráče */}
-                        <div className="my-hand-container">
-                            <div className="my-hand-cards">
-                                {myHand.map((cardType, idx) => {
-                                    const isSettling = settlingCardIndex === idx;
-                                    return (
-                                        <div
-                                            key={idx}
-                                            className={`my-hand-card ${isDealingAnimation ? 'deal-fly-in' : ''} ${isSettling ? 'card-settle' : ''}`}
-                                            style={{
-                                                animationDelay: isDealingAnimation ? `${idx * 220}ms` : undefined,
-                                                zIndex: idx + 1
-                                            }}
-                                            title={`Bezpečná karta (${idx + 1}/${myHand.length})`}
-                                        >
-                                            <div className="hand-card-inner"></div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
+                    {/* 5. Spodní zóna: Pracovní prostor lokálního hráče (status kleští + karty v ruce blízko spodního okraje) */}
+                    <section className="my-zone" aria-label="Moje karty a kleště">
+                        <div className="my-workspace-bar">
+                            <span
+                                className={`tongs-badge my-tongs-pill ${myTongsClass}`}
+                                title={`Dřevěné kleště: zbývá ${myTongsDurability} z ${MAX_TONGS_DURABILITY} použití`}
+                            >
+                                <TongsIcon size={14} />
+                                <span>Dřevěné kleště: <strong>{myTongsDurability}/{MAX_TONGS_DURABILITY}</strong></span>
+                            </span>
+
+                            <span className="my-cards-count-pill">
+                                🂠 {myHand.length}
+                            </span>
+
+                            {!isMeAlive && (
+                                <span className="dead-tag">💀 VYŘAZEN</span>
+                            )}
                         </div>
 
-                        <div className={`my-card ${isMyTurn && !isMeDead ? 'is-turn' : ''} ${isMeDead ? 'is-dead' : ''}`}>
-                            <div className="my-card-header">
-                                <div className="my-name-wrap">
-                                    {isMyTurn && !isMeDead && <span className="turn-dot-pulse" title="Na tahu"></span>}
-                                    <Avatar
-                                        avatarUrl={user.avatar_url}
-                                        name={user.prezdivka}
-                                        size={28}
-                                        className="my-card-avatar"
-                                    />
-                                    <span className={`my-name ${isMeDead ? 'text-dead' : ''}`}>
-                                        {user.prezdivka} (Ty)
-                                    </span>
-                                    {isHost && <span className="host-badge">👑 Správce</span>}
-                                </div>
-
-                                <div className="my-meta-right">
-                                    <span className="my-hand-counter">
-                                        🂠 {myHand.length} {myHand.length === 1 ? 'karta' : (myHand.length >= 2 && myHand.length <= 4 ? 'karty' : 'karet')} v ruce
-                                    </span>
-                                    {isMeDead && (
-                                        <span className="dead-tag">💀 VYŘAZEN</span>
-                                    )}
-                                </div>
+                        <div className="my-hand-container">
+                            <div className="my-hand-cards">
+                                {myHand.map((card, idx) => renderMyCard(card, idx))}
                             </div>
                         </div>
                     </section>
@@ -1066,7 +1158,7 @@ export default function GameBoard({ roomCode, roomName, user, isHost, players: i
                             <span className="game-over-winner-label">VÍTĚZ</span>
                             <div className="game-over-winner-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginTop: '6px' }}>
                                 <Avatar
-                                    avatarUrl={winnerPlayer?.uzivatele?.avatar_url}
+                                    avatarUrl={winnerPlayer?.avatarUrl}
                                     name={winnerName}
                                     size={40}
                                     className="winner-avatar"

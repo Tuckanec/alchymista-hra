@@ -4,6 +4,7 @@ import GameBoard from './GameBoard';
 import Auth from './Auth';
 import Profile from './Profile';
 import Avatar from './Avatar';
+import { createInitialGameSetup } from './alchyvalkaModel';
 import './Lobby.css';
 
 export default function Lobby({ user, onLogin, onLogout, showToast }) {
@@ -766,32 +767,32 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
         }
 
         try {
-            // 1. Nastav v databázi všem schváleným hráčům v místnosti výchozí ruku s 5 prázdnými kartami
-            const initialHand = ['safe', 'safe', 'safe', 'safe', 'safe'];
-            await supabase
-                .from('room_players')
-                .update({
-                    is_dead: false,
-                    hand: initialHand
-                })
-                .eq('room_code', currentRoom)
-                .eq('status', 'approved');
-
-            // 2. Teprve poté vygeneruj a zamíchej zbylý dobírací balíček (deck) se smrtícími kartami
-            const deck = [...Array(25).fill('safe'), ...Array(2).fill('killer')];
-            for (let i = deck.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [deck[i], deck[j]] = [deck[j], deck[i]];
-            }
-
             // Určení začínajícího hráče: ID vybrané vlaječkou/kostkou nebo ID hosta
-            let chosenPlayerId = Number(effectiveStartingPlayerId) || Number(user.id);
+            const chosenPlayerId = Number(effectiveStartingPlayerId) || Number(user.id);
 
-            // Update tabulky rooms: ulož zamíchané pole do deck, game_status = 'playing', current_turn_player_id
+            // 1. Vygeneruj počáteční ruce (5 karet surovin pro každého) a GameState pro Společný magický kotel
+            const { handsByPlayer, gameState } = createInitialGameSetup(approvedPlayers, chosenPlayerId);
+
+            // 2. Ulož jednotlivým schváleným hráčům v room_players jejich startovní ruku a resetuj is_dead
+            await Promise.all(
+                approvedPlayers.map((p) => {
+                    const pid = String(p.player_id);
+                    return supabase
+                        .from('room_players')
+                        .update({
+                            is_dead: false,
+                            hand: handsByPlayer[pid] || []
+                        })
+                        .eq('room_code', currentRoom)
+                        .eq('player_id', Number(p.player_id));
+                })
+            );
+
+            // 3. Update tabulky rooms: ulož GameState do deck, game_status = 'playing', current_turn_player_id
             const { error } = await supabase
                 .from('rooms')
                 .update({
-                    deck,
+                    deck: gameState,
                     game_status: 'playing',
                     status: 'playing',
                     current_turn_player_id: chosenPlayerId
@@ -803,7 +804,9 @@ export default function Lobby({ user, onLogin, onLogout, showToast }) {
             } else {
                 setPlayers((prev) =>
                     prev.map((p) =>
-                        p.status === 'approved' ? { ...p, is_dead: false, hand: initialHand } : p
+                        p.status === 'approved'
+                            ? { ...p, is_dead: false, hand: handsByPlayer[String(p.player_id)] || [] }
+                            : p
                     )
                 );
                 setRoomStatus('playing');
